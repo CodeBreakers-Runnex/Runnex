@@ -1,38 +1,15 @@
-import { useRunSamples, type RunPerformance } from "@/hooks/useRunSamples";
+import { useRunSamples } from "@/hooks/useRunSamples";
 import HeartRateControls from "@/components/performance/HeartRateControls";
 import { features } from "@/config/features";
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { FirebaseError } from "firebase/app";
-import { Capacitor, registerPlugin } from "@capacitor/core";
-import type {
-  BackgroundGeolocationPlugin,
-  CallbackError,
-  Location as BackgroundLocation,
-} from "@capacitor-community/background-geolocation";
 import { motion, AnimatePresence } from "framer-motion";
-import { 
-  ArrowLeft, 
-  Pause, 
-  Play, 
-  Square, 
-  Zap, 
-  Map as MapIcon,
-  Navigation,
-  Loader2,
-  Music,
-} from "lucide-react";
-import { MapContainer, TileLayer, Polyline, useMap, Circle } from "react-leaflet";
-import "leaflet/dist/leaflet.css";
-import { darkMapTiles } from "@/lib/mapTiles";
+import { ArrowLeft } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { saveActivity } from "@/services/database";
-import { ApiError } from "@/services/apiClient";
 import { toast } from "sonner";
 import { getBestUserPhotoURL } from "@/lib/user-photo";
-import { GLASS_CARD_CLASS } from "@/components/GlassCard";
-import { cn } from "@/lib/utils";
-import { acceptGpsPoint, decimateRoute, haversineKm } from "@/lib/route";
+import { decimateRoute } from "@/lib/route";
 import { formatPace } from "@/services/activitiesApi";
 import { clearPlannedRun, getPlannedRun, selectPlannedRun } from "@/lib/trainingRunSelection";
 import { loadPlannedRun, completePlannedRun } from "@/services/plannedRun";
@@ -40,156 +17,25 @@ import { auth } from "@/config/firebase";
 import type { Workout } from "@/types/training";
 import { getShoes } from "@/services/shoesApi";
 import { enqueueRun, isRetryableSaveError, newClientId, type QueuedRunPayload } from "@/services/offlineRuns";
-import type { RunningShoe } from "@/types";
+import { useBackHandler } from "@/hooks/useBackHandler";
+import { useWakeLock } from "@/hooks/useWakeLock";
+import { useRunShoes } from "@/hooks/useRunShoes";
+import { useRunGps } from "@/hooks/useRunGps";
+import {
+  ACTIVE_RUN_STORAGE_KEY,
+  MIN_DISTANCE_TO_SAVE_KM,
+  type ActiveRunSnapshot,
+  clearActiveRunSnapshot,
+  estimateCalories,
+  formatTime,
+  getSaveErrorMessage,
+} from "@/lib/runTracking";
 import ShoePicker from "@/pages/app/run/ShoePicker";
+import RunMap from "@/components/run/RunMap";
+import RunStatsCard from "@/components/run/RunStatsCard";
+import RunControls from "@/components/run/RunControls";
 import RecoverRunDialog from "@/pages/app/run/RecoverRunDialog";
 import MusicSheet from "@/pages/app/run/MusicSheet";
-import { useBackHandler } from "@/hooks/useBackHandler";
-
-const BackgroundGeolocation =
-  registerPlugin<BackgroundGeolocationPlugin>("BackgroundGeolocation");
-
-type ScreenWakeLockSentinel = {
-  release: () => Promise<void>;
-};
-
-type NavigatorWithWakeLock = Navigator & {
-  wakeLock?: {
-    request: (type: "screen") => Promise<ScreenWakeLockSentinel>;
-  };
-};
-
-const SIMULATED_ROUTE: [number, number][] = [
-  [-23.55053, -46.63331],
-  [-23.55038, -46.63308],
-  [-23.55021, -46.63274],
-  [-23.55008, -46.63235],
-  [-23.55020, -46.63203],
-  [-23.55048, -46.63182],
-  [-23.55083, -46.63193],
-  [-23.55108, -46.63224],
-  [-23.55118, -46.63269],
-  [-23.55105, -46.63309],
-  [-23.55080, -46.63342],
-  [-23.55051, -46.63368],
-  [-23.55020, -46.63355],
-  [-23.55007, -46.63322],
-  [-23.55024, -46.63292],
-  [-23.55055, -46.63278],
-  [-23.55082, -46.63296],
-  [-23.55093, -46.63331],
-  [-23.55074, -46.63362],
-  [-23.55053, -46.63331],
-];
-// 12 km/h (pace 5'00"/km): ritmo de corrida plausivel para demonstracao.
-const SIMULATED_TICK_MS = 1000;
-const SIMULATED_STEP_KM = 12 / 3600;
-
-const WEAK_GPS_TOAST_INTERVAL_MS = 10_000;
-
-// Snapshot da corrida em andamento, salvo localmente para sobreviver a um
-// fechamento do app pelo sistema operacional (processo morto = serviço de
-// GPS em segundo plano também é encerrado, então não há como recuperar isso
-// de outra forma).
-const ACTIVE_RUN_STORAGE_KEY = "veloxy_active_run_v1";
-
-type ActiveRunSnapshot = {
-  userId: string;
-  plannedWorkoutId?: number;
-  shoeId?: string | null;
-  distance: number;
-  seconds: number;
-  path: [number, number][];
-  isSimulating: boolean;
-  savedAt: number;
-  performance?: RunPerformance;
-};
-
-function clearActiveRunSnapshot(uid?: string) {
-  try {
-    if (uid) {
-      const snapshot = JSON.parse(localStorage.getItem(ACTIVE_RUN_STORAGE_KEY) || "null") as ActiveRunSnapshot | null;
-      if (snapshot?.userId !== uid) return;
-    }
-    localStorage.removeItem(ACTIVE_RUN_STORAGE_KEY);
-  } catch {
-    // localStorage indisponível (modo privado etc.) — nada a limpar
-  }
-}
-
-const getSaveErrorMessage = (error: unknown) => {
-  // Fase 1: saveActivity agora chama o backend próprio — erros de validação
-  // vêm como ApiError (ver src/services/apiClient.ts), não mais FirebaseError.
-  if (error instanceof ApiError) {
-    // 422 traz o motivo da recusa em texto (velocidade acima de 30 km/h,
-    // distancia incompativel com a rota, limite diario - ver
-    // backend/app/activity_rules.py) e 429 avisa do rate limit.
-    if (error.status === 422 || error.status === 429) {
-      return `Não foi possível salvar a corrida: ${error.message}`;
-    }
-    if (error.status === 400) {
-      return "Não foi possível salvar a corrida (dados fora dos limites permitidos). Tente novamente ou entre em contato com o suporte.";
-    }
-    if (error.status === 401) {
-      return "Sessão expirada. Faça login novamente.";
-    }
-    if (error.status === 403) {
-      return "Confirme seu email antes de salvar corridas. Veja a tela de verificação.";
-    }
-    if (error.status >= 500) {
-      return "Servidor indisponível agora. Tente novamente em instantes.";
-    }
-    return error.message || "Erro ao salvar corrida.";
-  }
-
-  if (error instanceof FirebaseError) {
-    return `Erro Firebase: ${error.code}`;
-  }
-
-  return "Erro ao salvar corrida. Veja o console para detalhes.";
-};
-
-const getGpsErrorMessage = (error: GeolocationPositionError) => {
-  if (!window.isSecureContext) {
-    return "GPS real precisa de HTTPS no celular. Use o simulador ou abra por um link HTTPS.";
-  }
-
-  if (error.code === error.PERMISSION_DENIED) {
-    return "Permissao de GPS negada. Libere a localizacao no navegador.";
-  }
-
-  if (error.code === error.POSITION_UNAVAILABLE) {
-    return "Localizacao indisponivel agora. Tente em uma area com melhor sinal.";
-  }
-
-  if (error.code === error.TIMEOUT) {
-    return "Tempo esgotado ao buscar GPS. Tente novamente.";
-  }
-
-  return `Erro ao acessar GPS: ${error.message}`;
-};
-
-const getBackgroundGpsErrorMessage = (error: CallbackError) => {
-  if (error.code === "NOT_AUTHORIZED") {
-    return "Permissao de GPS negada. Libere a localizacao nas configuracoes do app.";
-  }
-
-  if (error.message) {
-    return `Erro no GPS em segundo plano: ${error.message}`;
-  }
-
-  return "Erro no GPS em segundo plano.";
-};
-
-// Componente de nível de módulo (não recriado a cada render de RunTracking,
-// que re-renderiza a cada segundo/ponto de GPS).
-const RecenterMap = ({ coords }: { coords: [number, number] }) => {
-  const map = useMap();
-  useEffect(() => {
-    map.setView(coords);
-  }, [coords, map]);
-  return null;
-};
 
 const RunTracking = () => {
   const navigate = useNavigate();
@@ -197,21 +43,11 @@ const RunTracking = () => {
   const [isRunning, setIsRunning] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-
-  // Stats simulados
-  // Stats Reais
-  const [distance, setDistance] = useState(0);
   const [seconds, setSeconds] = useState(0);
   // Lido pelo cronômetro ao (re)começar, sem reiniciar o efeito a cada segundo.
   const secondsRef = useRef(0);
   secondsRef.current = seconds;
-  const [path, setPath] = useState<[number, number][]>([]);
-  const [currentPos, setCurrentPos] = useState<[number, number] | null>(null);
   const [isSimulating, setIsSimulating] = useState(false);
-  const performance = useRunSamples(isRunning, isPaused, distance, seconds);
-  const snapshotPerformance = performance.snapshot;
-  const [trackingStatus, setTrackingStatus] = useState("Pronto para iniciar");
-  const [gpsAccuracy, setGpsAccuracy] = useState<number | null>(null);
   const [isMusicOpen, setIsMusicOpen] = useState(false);
   const [recoverableRun, setRecoverableRun] = useState<ActiveRunSnapshot | null>(null);
   const [confirmExit, setConfirmExit] = useState(false);
@@ -221,33 +57,16 @@ const RunTracking = () => {
   const finishClientId = useRef<string | null>(null);
   const accountVersion = useRef(0);
   const runningWorkoutId = useRef<number | undefined>();
-  const wakeLockRef = useRef<ScreenWakeLockSentinel | null>(null);
-  const lastWeakGpsToastRef = useRef(0);
-  const simulatedPointRef = useRef(0);
-  const isNativeAndroid = Capacitor.getPlatform() === "android";
-  const [shoes, setShoes] = useState<RunningShoe[]>([]);
-  const [selectedShoeId, setSelectedShoeId] = useState<string | null>(null);
-  const [loadingShoes, setLoadingShoes] = useState(true);
-  const [shoeLoadError, setShoeLoadError] = useState(false);
-  const shoeSelectionMade = useRef(false);
-  const selectedShoe = shoes.find((shoe) => shoe.id === selectedShoeId);
 
-  useEffect(() => {
-    let cancelled = false;
-    shoeSelectionMade.current = false;
-    setSelectedShoeId(null);
-    setShoes([]);
-    setLoadingShoes(true);
-    setShoeLoadError(false);
-    if (!user?.uid) return () => { cancelled = true; };
-    getShoes().then((items) => {
-      if (cancelled) return;
-      setShoes(items);
-      if (!shoeSelectionMade.current) setSelectedShoeId(items.find((shoe) => shoe.isDefault && !shoe.retired)?.id ?? null);
-    }).catch(() => { if (!cancelled) setShoeLoadError(true); })
-      .finally(() => { if (!cancelled) setLoadingShoes(false); });
-    return () => { cancelled = true; };
-  }, [user?.uid]);
+  // A ordem dos hooks importa: os efeitos de tênis rodam antes do reset por
+  // conta e da recuperação da corrida salva (que escolhe o tênis salvo).
+  const shoes = useRunShoes(user?.uid);
+  const { selectedShoeId } = shoes;
+  const gps = useRunGps({ isRunning, isPaused, isSimulating });
+  const { distance, path, currentPos, loadRoute, clearPosition, setTrackingStatus } = gps;
+  const performance = useRunSamples(isRunning, isPaused, distance, seconds);
+  const snapshotPerformance = performance.snapshot;
+  useWakeLock(isRunning && !isPaused);
 
   useEffect(() => {
     accountVersion.current += 1;
@@ -258,16 +77,14 @@ const RunTracking = () => {
     setIsSaving(false);
     setRecoverableRun(null);
     setPlannedRun(null);
-    setDistance(0);
     setSeconds(0);
-    setPath([]);
-    setCurrentPos(null);
-    setGpsAccuracy(null);
+    loadRoute([], 0, 0);
+    clearPosition();
     setConfirmExit(false);
     setIsMusicOpen(false);
     runningOwner.current = null;
     runningWorkoutId.current = undefined;
-  }, [user?.uid]);
+  }, [user?.uid, loadRoute, clearPosition]);
 
   // Ao abrir a tela, verifica se existe uma corrida que não chegou a ser
   // salva (ex: app foi encerrado pelo Android no meio do treino).
@@ -281,8 +98,7 @@ const RunTracking = () => {
       const snapshot = raw ? JSON.parse(raw) as ActiveRunSnapshot : null;
       if (snapshot?.userId === uid && Array.isArray(snapshot.path) && typeof snapshot.distance === "number" && snapshot.distance > 0.01) {
         setRecoverableRun(snapshot);
-        shoeSelectionMade.current = true;
-        setSelectedShoeId(snapshot.shoeId ?? null);
+        shoes.chooseShoe(snapshot.shoeId ?? null);
         workoutId = snapshot.plannedWorkoutId;
         if (workoutId) selectPlannedRun(uid, workoutId); else clearPlannedRun(uid);
       } else if (snapshot && (!snapshot.userId || snapshot.userId === uid)) {
@@ -294,6 +110,8 @@ const RunTracking = () => {
     }
     if (workoutId) void loadPlannedRun(uid, workoutId).then(workout => { if (live) setPlannedRun({ uid, workout }); }).catch(error => { if (live) { setPlannedRun(null); toast.warning(error instanceof Error ? error.message : "Confira o treino selecionado na agenda."); } });
     return () => { live = false; };
+    // chooseShoe só grava estado/ref; rodar de novo a cada render reabriria o aviso.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.uid]);
 
   // Salva um retrato da corrida a cada mudança relevante enquanto ela está
@@ -307,116 +125,6 @@ const RunTracking = () => {
       console.warn("Nao foi possivel salvar o progresso da corrida:", error);
     }
   }, [isRunning, distance, seconds, path, isSimulating, user, selectedShoeId, snapshotPerformance]);
-
-  // Gerenciar Screen Wake Lock para PWA (Não deixar a tela do celular apagar/pausar o app)
-  useEffect(() => {
-    const requestWakeLock = async () => {
-      try {
-        const navigatorWithWakeLock = navigator as NavigatorWithWakeLock;
-        if (navigatorWithWakeLock.wakeLock) {
-          wakeLockRef.current = await navigatorWithWakeLock.wakeLock.request("screen");
-        }
-      } catch (err) {
-        console.error(`Wake Lock error: ${err}`);
-      }
-    };
-
-    const releaseWakeLock = () => {
-      if (wakeLockRef.current) {
-        wakeLockRef.current.release().then(() => {
-          wakeLockRef.current = null;
-        });
-      }
-    };
-
-    if (isRunning && !isPaused) {
-      requestWakeLock();
-    } else {
-      releaseWakeLock();
-    }
-
-    return () => releaseWakeLock();
-  }, [isRunning, isPaused]);
-
-
-  // Processamento único de um ponto de GPS, usado tanto pelo watcher web
-  // quanto pelo nativo do Android (antes a lógica era duplicada e uma
-  // correção feita num lugar não chegava ao outro).
-  const applyGpsPoint = useCallback((
-    latitude: number,
-    longitude: number,
-    accuracy: number,
-    speed: number | null,
-    source: "web" | "background",
-  ) => {
-    setGpsAccuracy(accuracy);
-
-    if (accuracy > 50) {
-      setTrackingStatus("Sinal GPS fraco");
-      // Um toast por leitura ruim enchia a tela; avisa no máximo a cada ~10 s.
-      const now = Date.now();
-      if (source === "web" && now - lastWeakGpsToastRef.current >= WEAK_GPS_TOAST_INTERVAL_MS) {
-        lastWeakGpsToastRef.current = now;
-        toast.warning("Sinal de GPS fraco. Aguardando uma posição melhor.");
-      }
-      return;
-    }
-
-    // Anti-Cheat: acima de 30 km/h (8.33 m/s) provavelmente é carro/bike.
-    if (speed && speed > 8.33) {
-      console.warn("Velocidade incompatível com corrida. Trecho ignorado.");
-      setTrackingStatus("Trecho ignorado por velocidade alta");
-      return;
-    }
-
-    const newPoint: [number, number] = [latitude, longitude];
-    setCurrentPos(newPoint);
-    setTrackingStatus(source === "background" ? "GPS em segundo plano ativo" : "GPS conectado");
-
-    setPath(prevPath => {
-      const { path: nextPath, addedKm } = acceptGpsPoint(prevPath, newPoint);
-      if (addedKm > 0) setDistance(prev => prev + addedKm);
-      return nextPath;
-    });
-  }, []);
-
-  // Cronômetro real
-  // Busca sinal antes do usuário iniciar a gravação. No Android nativo isso
-  // fica a cargo do plugin de background-geolocation quando a corrida
-  // começa; usar navigator.geolocation aqui também seria uma segunda fonte
-  // de GPS rodando à toa (gasto de bateria) só para mostrar "GPS pronto".
-  useEffect(() => {
-    if (isRunning || isSimulating || isNativeAndroid) return undefined;
-
-    if (!("geolocation" in navigator)) {
-      setTrackingStatus("GPS indisponivel");
-      return undefined;
-    }
-
-    if (!window.isSecureContext) {
-      setTrackingStatus("GPS exige HTTPS");
-      return undefined;
-    }
-
-    setTrackingStatus("Buscando sinal GPS");
-    const watchId = navigator.geolocation.watchPosition(
-      (position) => {
-        const { latitude, longitude, accuracy } = position.coords;
-        setGpsAccuracy(accuracy);
-        setCurrentPos([latitude, longitude]);
-        setTrackingStatus(accuracy <= 50 ? "GPS pronto" : "Sinal GPS fraco");
-      },
-      (error) => {
-        console.error("GPS preflight error:", error);
-        setTrackingStatus(getGpsErrorMessage(error));
-      },
-      { enableHighAccuracy: true, maximumAge: 1000 * 10, timeout: 12000 }
-    );
-
-    return () => {
-      navigator.geolocation.clearWatch(watchId);
-    };
-  }, [isRunning, isSimulating, isNativeAndroid]);
 
   // Cronômetro pelo relógio, não pela contagem de tiques: com a tela
   // bloqueada o WebView pode atrasar ou pular tiques do setInterval enquanto
@@ -433,167 +141,18 @@ const RunTracking = () => {
     return () => clearInterval(interval);
   }, [isRunning, isPaused]);
 
-  // Rastreamento GPS real
-  useEffect(() => {
-    let watchId: number | undefined;
-
-    if (isNativeAndroid) return undefined;
-
-    if (isRunning && !isPaused && !isSimulating && "geolocation" in navigator) {
-      if (!window.isSecureContext) {
-        setTrackingStatus("GPS exige HTTPS");
-        toast.error("GPS real precisa de HTTPS no celular. Ative o simulador ou use um link HTTPS.", { duration: 8000 });
-        return;
-      }
-
-      setTrackingStatus("Buscando sinal GPS");
-      watchId = navigator.geolocation.watchPosition(
-        (position) => {
-          const { latitude, longitude, accuracy, speed } = position.coords;
-          applyGpsPoint(latitude, longitude, accuracy, speed, "web");
-        },
-        (error) => {
-          console.error("GPS Error:", error);
-          setTrackingStatus("Erro no GPS");
-          toast.error(getGpsErrorMessage(error), { duration: 8000 });
-        },
-        { enableHighAccuracy: true, maximumAge: 1000, timeout: 15000 }
-      );
-    } else if (isRunning && !isPaused && !isSimulating && !("geolocation" in navigator)) {
-      setTrackingStatus("GPS indisponivel");
-      toast.error("GPS não disponível neste dispositivo.");
-    }
-
-    return () => {
-      if (watchId !== undefined) navigator.geolocation.clearWatch(watchId);
-    };
-  }, [applyGpsPoint, isNativeAndroid, isRunning, isPaused, isSimulating]);
-
-  // Rastreamento GPS nativo no Android. Mantem a corrida ativa com notificacao fixa.
-  useEffect(() => {
-    let watcherId: string | null = null;
-    let cancelled = false;
-
-    if (!isNativeAndroid || !isRunning || isPaused || isSimulating) {
-      return undefined;
-    }
-
-    setTrackingStatus("Ativando GPS em segundo plano");
-
-    BackgroundGeolocation.addWatcher(
-      {
-        backgroundTitle: "Runnex gravando corrida",
-        backgroundMessage: "Sua corrida continua sendo registrada enquanto o app esta em segundo plano.",
-        requestPermissions: true,
-        stale: false,
-        distanceFilter: 5,
-      },
-      (location?: BackgroundLocation, error?: CallbackError) => {
-        if (error) {
-          console.error("Background GPS Error:", error);
-          setTrackingStatus("Erro no GPS em segundo plano");
-          toast.error(getBackgroundGpsErrorMessage(error), { duration: 8000 });
-          return;
-        }
-
-        if (!location) return;
-
-        applyGpsPoint(
-          location.latitude,
-          location.longitude,
-          location.accuracy,
-          location.speed,
-          "background",
-        );
-      },
-    ).then((id) => {
-      if (cancelled) {
-        BackgroundGeolocation.removeWatcher({ id }).catch((error) => {
-          console.warn("Nao foi possivel remover watcher nativo:", error);
-        });
-        return;
-      }
-
-      watcherId = id;
-    }).catch((error: CallbackError) => {
-      console.error("Erro ao iniciar GPS em segundo plano:", error);
-      setTrackingStatus("Erro no GPS em segundo plano");
-      toast.error(getBackgroundGpsErrorMessage(error), { duration: 8000 });
-    });
-
-    return () => {
-      cancelled = true;
-      if (watcherId) {
-        BackgroundGeolocation.removeWatcher({ id: watcherId }).catch((error) => {
-          console.warn("Nao foi possivel remover watcher nativo:", error);
-        });
-      }
-    };
-  }, [applyGpsPoint, isNativeAndroid, isRunning, isPaused, isSimulating]);
-
-  // Formatar Ritmo (Pace) - Minutos por km
-  const getPace = () => formatPace(seconds, distance);
-
-  // Simulação de movimento para testes
-  useEffect(() => {
-    let interval: ReturnType<typeof setInterval> | undefined;
-    if (isSimulating && isRunning && !isPaused) {
-      setTrackingStatus("Simulando corrida");
-      
-      interval = setInterval(() => {
-        setPath(prev => {
-          if (prev.length === 0) {
-            simulatedPointRef.current = 1;
-            setCurrentPos(SIMULATED_ROUTE[0]);
-            return [SIMULATED_ROUTE[0]];
-          }
-
-          // Anda SIMULATED_STEP_KM por tick em direcao ao proximo vertice do
-          // circuito. Antes pulava um vertice inteiro (~30 m) a cada 1,4 s,
-          // ~75 km/h - acima do limite de velocidade que o backend aplica.
-          const last = prev[prev.length - 1];
-          const target = SIMULATED_ROUTE[simulatedPointRef.current % SIMULATED_ROUTE.length];
-          const remaining = haversineKm(last[0], last[1], target[0], target[1]);
-
-          let next = target;
-          if (remaining > SIMULATED_STEP_KM) {
-            const ratio = SIMULATED_STEP_KM / remaining;
-            next = [last[0] + (target[0] - last[0]) * ratio, last[1] + (target[1] - last[1]) * ratio];
-          } else {
-            simulatedPointRef.current += 1;
-          }
-
-          const d = haversineKm(last[0], last[1], next[0], next[1]);
-          setDistance(old => old + d);
-          setCurrentPos(next);
-          return [...prev, next];
-        });
-      }, SIMULATED_TICK_MS);
-    }
-    return () => clearInterval(interval);
-  }, [isSimulating, isRunning, isPaused]);
-
-  // Calorias estimadas (Média de 60kcal por km)
-  const getCalories = () => (distance * 60).toFixed(0);
-
-  const formatTime = (totalSeconds: number) => {
-    const mins = Math.floor(totalSeconds / 60);
-    const secs = totalSeconds % 60;
-    return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
-  };
+  const pace = formatPace(seconds, distance);
+  const calories = estimateCalories(distance);
 
   const handleStart = () => {
-    if (!user || loadingShoes || isSaving) return;
+    if (!user || shoes.loadingShoes || isSaving) return;
     runningOwner.current = user.uid;
     runningWorkoutId.current = plannedWorkout?.id ?? getPlannedRun(user.uid)?.workoutId;
     finishClientId.current = null;
     performance.reset();
     const startPoint = !isSimulating ? currentPos : null;
-    setDistance(0);
     setSeconds(0);
-    setPath(startPoint ? [startPoint] : []);
-    setCurrentPos(startPoint);
-    simulatedPointRef.current = 0;
+    loadRoute(startPoint ? [startPoint] : [], 0, 0);
     setTrackingStatus(isSimulating ? "Preparando simulacao" : startPoint ? "GPS pronto" : "Buscando sinal GPS");
     setIsPaused(false);
     setIsRunning(true);
@@ -603,15 +162,11 @@ const RunTracking = () => {
     if (!recoverableRun || isSaving || recoverableRun.userId !== user?.uid || auth.currentUser?.uid !== user?.uid) return;
     runningOwner.current = user.uid;
     runningWorkoutId.current = recoverableRun.plannedWorkoutId;
-    shoeSelectionMade.current = true;
-    setSelectedShoeId(recoverableRun.shoeId ?? null);
+    shoes.chooseShoe(recoverableRun.shoeId ?? null);
     performance.restore(recoverableRun.performance);
-    setDistance(recoverableRun.distance);
     setSeconds(recoverableRun.seconds);
-    setPath(recoverableRun.path);
-    setCurrentPos(recoverableRun.path[recoverableRun.path.length - 1] ?? null);
+    loadRoute(recoverableRun.path, recoverableRun.distance, recoverableRun.path.length);
     setIsSimulating(recoverableRun.isSimulating);
-    simulatedPointRef.current = recoverableRun.path.length;
     setIsPaused(false);
     setIsRunning(true);
     setRecoverableRun(null);
@@ -622,7 +177,7 @@ const RunTracking = () => {
     clearActiveRunSnapshot(user?.uid);
     if (user) clearPlannedRun(user.uid);
     setPlannedRun(null);
-    setSelectedShoeId(shoes.find(shoe => shoe.isDefault && !shoe.retired)?.id ?? null);
+    shoes.resetToDefault();
     setRecoverableRun(null);
     toast.info("Corrida descartada.");
   };
@@ -643,11 +198,6 @@ const RunTracking = () => {
   useBackHandler(Boolean(recoverableRun), () => undefined);
   useBackHandler(isMusicOpen, () => setIsMusicOpen(false));
 
-  // Corrida sem distancia real (iniciou sem querer e parou logo em seguida)
-  // nao deve tentar salvar: o backend rejeita distance<=0 e isso aparecia
-  // para quem so queria cancelar como se fosse um erro de verdade.
-  const MIN_DISTANCE_TO_SAVE_KM = 0.01;
-
   const handleFinish = async () => {
     if (!user || isSaving || (runningOwner.current && runningOwner.current !== user.uid)) return;
     const version = accountVersion.current;
@@ -663,7 +213,6 @@ const RunTracking = () => {
       return;
     }
 
-    setIsPaused(true);
     setIsSaving(true);
     // O mesmo id em toda tentativa desta corrida: se a resposta se perder e
     // ela for reenviada pela fila offline, o backend não duplica.
@@ -675,8 +224,8 @@ const RunTracking = () => {
       distance: Number(distance.toFixed(2)),
       time: formatTime(seconds),
       durationSeconds: seconds,
-      pace: getPace(),
-      calories: Number(getCalories()),
+      pace,
+      calories: Number(calories),
       route: decimateRoute(path).map(([lat, lng]) => ({ lat, lng })),
       type: "RUNNING",
       shoeId: selectedShoeId,
@@ -750,10 +299,11 @@ const RunTracking = () => {
     }
   };
 
+  const speed = (distance > 0 && seconds > 0 ? (distance / (seconds / 3600)) : 0).toFixed(1);
+
   return (
     <div className="h-[100dvh] overflow-y-auto bg-background text-foreground flex flex-col safe-top">
       {plannedWorkout && <div className="border-b border-primary/20 bg-primary/10 px-6 py-3 text-sm"><p className="font-bold">{plannedWorkout.title}</p><p className="text-xs text-muted-foreground">{plannedWorkout.targetDistanceKm == null ? "Distância livre" : `Meta: ${plannedWorkout.targetDistanceKm} km`}{plannedWorkout.targetDurationMinutes != null ? ` · ${plannedWorkout.targetDurationMinutes} min` : ""}</p></div>}
-      {/* Premium Header */}
       <motion.header
         initial={{ opacity: 0, y: -16 }}
         animate={{ opacity: 1, y: 0 }}
@@ -787,229 +337,44 @@ const RunTracking = () => {
       {features.heartRateSensor && <HeartRateControls running={isRunning} reference={recoverableRun?.performance?.heartRateMaxBpm ?? performance.snapshot().heartRateMaxBpm} onReading={performance.recordHeartRate} onBreak={performance.breakHeartRateSegment} />}
 
       <ShoePicker
-        shoes={shoes}
+        shoes={shoes.shoes}
         selectedShoeId={selectedShoeId}
-        selectedShoe={selectedShoe}
-        loadingShoes={loadingShoes}
-        shoeLoadError={shoeLoadError}
+        selectedShoe={shoes.selectedShoe}
+        loadingShoes={shoes.loadingShoes}
+        shoeLoadError={shoes.shoeLoadError}
         isSaving={isSaving}
         isRunning={isRunning}
         isPaused={isPaused}
-        onSelect={(shoeId) => { shoeSelectionMade.current = true; setSelectedShoeId(shoeId); }}
+        onSelect={shoes.chooseShoe}
         onOpenShoes={() => navigate("/tenis")}
       />
 
-      {/* Map Content Section */}
-      <motion.div
-        initial={{ opacity: 0, y: 18, scale: 0.985 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={{ duration: 0.55, ease: [0.2, 0.8, 0.2, 1], delay: 0.08 }}
-        className={cn(GLASS_CARD_CLASS, "flex-1 relative mx-4 mt-3 min-h-[180px] overflow-hidden shadow-inner group")}
-      >
-        <MapContainer 
-          center={[-23.5505, -46.6333]} // Padrão SP
-          zoom={16} 
-          style={{ height: '100%', width: '100%', position: 'absolute', top: 0, left: 0 }}
-          zoomControl={false}
-          attributionControl={false}
-        >
-          <TileLayer {...darkMapTiles} />
-          {path.length > 0 && (
-            <Polyline 
-              positions={path} 
-              color="#9333ea" 
-              weight={6}
-              opacity={0.8}
-            />
-          )}
-          {currentPos && (
-             <>
-               <Circle center={currentPos} radius={10} pathOptions={{ color: '#9333ea', fillColor: '#9333ea', fillOpacity: 0.8 }} />
-               <RecenterMap coords={currentPos} />
-             </>
-          )}
-          
-          {/* Fallback Overlay se não houver GPS ou ainda não carregou a primeira posição */}
-          {!currentPos && !isSimulating && (
-            <div className="absolute inset-0 flex items-center justify-center bg-card/60 backdrop-blur-md z-[1000] pointer-events-none">
-              <div className="text-center">
-                <div className="w-20 h-20 rounded-full bg-purple-500/10 flex items-center justify-center border border-purple-500/20 mb-4 animate-float animate-soft-glow">
-                    <Navigation size={32} className="text-purple-500" />
-                </div>
-                <p className="text-muted-foreground text-[10px] font-black uppercase tracking-widest">
-                  {isRunning ? "BUSCANDO SINAL GPS..." : "AGUARDANDO SINAL GPS..."}
-                </p>
-              </div>
-            </div>
-          )}
-        </MapContainer>
+      <RunMap
+        path={path}
+        currentPos={currentPos}
+        isRunning={isRunning}
+        isPaused={isPaused}
+        isSimulating={isSimulating}
+        trackingStatus={gps.trackingStatus}
+        gpsAccuracy={gps.gpsAccuracy}
+        pace={pace}
+        calories={calories}
+        animationKey={`stats-${user?.uid}`}
+      />
 
-        <div className="absolute bottom-3 left-3 right-3 z-[1002] flex items-center justify-between rounded-2xl bg-card/80 backdrop-blur-xl border border-border px-3 py-2">
-          <div className="flex items-center gap-2">
-            <span className={`h-2.5 w-2.5 rounded-full ${isPaused ? "bg-yellow-400" : currentPos ? "bg-green-400 animate-status-pulse" : isRunning ? "bg-purple-400 animate-status-pulse" : "bg-zinc-600"}`} />
-            <span className="text-[9px] font-black uppercase tracking-widest text-foreground/80">
-              {isPaused ? "Pausado" : trackingStatus}
-            </span>
-          </div>
-          <span className="text-[9px] font-black uppercase tracking-widest text-purple-400">
-            {gpsAccuracy ? `${gpsAccuracy.toFixed(0)}m` : `${path.length} pontos`}
-          </span>
-        </div>
+      <RunStatsCard distance={distance} time={formatTime(seconds)} pace={pace} speed={speed} isRunning={isRunning} />
 
-        {/* Floating Mini Stats Group */}
-        <AnimatePresence key={`stats-${user?.uid}`}>
-          {isRunning && (
-            <motion.div
-              initial={{ opacity: 0, y: -20 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -20 }}
-              className="absolute top-3 left-3 right-3 grid grid-cols-2 gap-2 z-[1002]"
-            >
-                <div className={cn(GLASS_CARD_CLASS, "p-2.5 flex items-center gap-2.5")}>
-                    <div className="w-8 h-8 rounded-xl bg-purple-500/20 flex items-center justify-center text-purple-400">
-                        <MapIcon size={18} />
-                    </div>
-                    <div>
-                        <p className="text-[8px] font-black text-muted-foreground uppercase leading-none mb-1">Pace</p>
-                        <p className="text-sm font-black font-display leading-none">{getPace()}</p>
-                    </div>
-                </div>
-                <div className={cn(GLASS_CARD_CLASS, "p-2.5 flex items-center gap-2.5")}>
-                    <div className="w-8 h-8 rounded-xl bg-orange-500/20 flex items-center justify-center text-orange-400">
-                        <Zap size={18} />
-                    </div>
-                    <div>
-                        <p className="text-[8px] font-black text-muted-foreground uppercase leading-none mb-1">Calorias</p>
-                        <p className="text-sm font-black font-display leading-none">{getCalories()} kcal</p>
-                    </div>
-                </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </motion.div>
-
-      {/* Primary Running Stats Card */}
-      <section className="px-4 pt-3">
-        <motion.div 
-            layout
-            initial={{ opacity: 0, y: 18 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5, delay: 0.14 }}
-            className={cn(GLASS_CARD_CLASS, "px-4 py-3")}
-        >
-          <div className="text-center mb-3">
-            <motion.p
-              key={isRunning ? "running" : "idle"}
-              initial={{ scale: 0.8 }}
-              animate={{ scale: [0.96, 1.03, 1] }}
-              transition={{ duration: 0.32 }}
-              className="text-5xl font-display font-black text-purple-500 tracking-tighter drop-shadow-[0_0_24px_rgba(168,85,247,0.35)]"
-            >
-              {distance.toFixed(2)}
-            </motion.p>
-            <p className="text-[10px] font-black text-muted-foreground uppercase tracking-[0.3em] mt-1">DISTÂNCIA TOTAL (KM)</p>
-          </div>
-
-          <div className="grid grid-cols-3 divide-x divide-border">
-            <div className="text-center">
-              <p className="text-[8px] font-black text-muted-foreground uppercase tracking-widest mb-1">Tempo</p>
-              <p className="font-display font-black text-lg">{formatTime(seconds)}</p>
-            </div>
-            <div className="text-center">
-              <p className="text-[8px] font-black text-muted-foreground uppercase tracking-widest mb-1">Ritmo</p>
-              <p className="font-display font-black text-lg">{getPace()}</p>
-            </div>
-            <div className="text-center">
-              <p className="text-[8px] font-black text-muted-foreground uppercase tracking-widest mb-1">Velocidade</p>
-              <p className="font-display font-black text-lg">{(distance > 0 && seconds > 0 ? (distance / (seconds / 3600)) : 0).toFixed(1)}</p>
-            </div>
-          </div>
-        </motion.div>
-      </section>
-
-      {/* Control Actions Section */}
-      <footer className="px-4 pt-3 pb-4 safe-bottom">
-        <div className="flex items-center justify-center gap-8">
-          {!isRunning ? (
-            <>
-              {features.music ? (
-                <motion.button
-                  initial={{ opacity: 0, scale: 0.82, y: 10 }}
-                  animate={{ opacity: 1, scale: 1, y: 0 }}
-                  whileTap={{ scale: 0.9 }}
-                  onClick={() => setIsMusicOpen(true)}
-                  className="w-14 h-14 rounded-2xl bg-card border border-border flex items-center justify-center text-purple-500 active:scale-95 transition-transform"
-                  aria-label="Abrir musica"
-                >
-                  <Music size={24} />
-                </motion.button>
-              ) : (
-                <div className="w-14 h-14" aria-hidden="true" />
-              )}
-              <motion.button
-                initial={{ opacity: 0, scale: 0.82, y: 10 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.9 }}
-                onClick={handleStart}
-                disabled={loadingShoes || isSaving}
-                className="w-20 h-20 rounded-full bg-gradient-to-br from-purple-500 to-purple-700 flex items-center justify-center shadow-[0_14px_44px_rgba(147,51,234,0.48)] border-4 border-background group animate-soft-glow"
-                aria-label="Iniciar corrida"
-              >
-                <Play size={34} className="text-white fill-current ml-2 group-hover:scale-110 transition-transform" />
-              </motion.button>
-              <div className="w-14 h-14" aria-hidden="true" />
-            </>
-          ) : (
-            <>
-              <motion.button
-                initial={{ scale: 0, opacity: 0 }}
-                animate={{ scale: 1, opacity: 1 }}
-                transition={{ type: "spring", stiffness: 360, damping: 22 }}
-                whileTap={{ scale: 0.9 }}
-                onClick={handleFinish}
-                disabled={isSaving}
-                className="w-14 h-14 rounded-2xl bg-card border border-border flex items-center justify-center text-red-500 disabled:opacity-50 active:scale-95 transition-transform"
-                aria-label="Finalizar corrida"
-              >
-                {isSaving ? <Loader2 className="animate-spin" /> : <Square size={24} className="fill-current" />}
-              </motion.button>
-              
-              <motion.button
-                initial={{ scale: 0.9, opacity: 0 }}
-                animate={{ scale: 1, opacity: 1 }}
-                transition={{ type: "spring", stiffness: 360, damping: 22, delay: 0.06 }}
-                whileTap={{ scale: 0.9 }}
-                onClick={() => setIsPaused(!isPaused)}
-                disabled={isSaving}
-                className="w-20 h-20 rounded-full bg-zinc-100 flex items-center justify-center shadow-[0_16px_42px_rgba(255,255,255,0.16)] border-4 border-background group active:scale-95 transition-transform"
-                aria-label={isPaused ? "Retomar corrida" : "Pausar corrida"}
-              >
-                {isPaused ? (
-                  <Play size={34} className="text-black fill-current ml-2" />
-                ) : (
-                  <Pause size={34} className="text-black fill-current" />
-                )}
-              </motion.button>
-
-              {features.music ? (
-                <motion.button
-                  initial={{ scale: 0, opacity: 0 }}
-                  animate={{ scale: 1, opacity: 1 }}
-                  transition={{ type: "spring", stiffness: 360, damping: 22, delay: 0.12 }}
-                  whileTap={{ scale: 0.9 }}
-                  onClick={() => setIsMusicOpen(true)}
-                  className="w-14 h-14 rounded-2xl bg-card border border-border flex items-center justify-center text-purple-500 active:scale-95 transition-transform"
-                >
-                  <Music size={24} />
-                </motion.button>
-              ) : (
-                <div className="w-14 h-14" aria-hidden="true" />
-              )}
-            </>
-          )}
-        </div>
-      </footer>
+      <RunControls
+        isRunning={isRunning}
+        isPaused={isPaused}
+        isSaving={isSaving}
+        startDisabled={shoes.loadingShoes || isSaving}
+        showMusic={features.music}
+        onStart={handleStart}
+        onFinish={handleFinish}
+        onTogglePause={() => setIsPaused(!isPaused)}
+        onOpenMusic={() => setIsMusicOpen(true)}
+      />
 
       <AnimatePresence key={`recovery-${user?.uid}`}>
         {recoverableRun?.userId === user?.uid && recoverableRun && (
