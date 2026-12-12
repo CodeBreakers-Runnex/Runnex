@@ -8,6 +8,7 @@ import { validateRegistration, type RegisterFieldId } from "@/lib/registerValida
 import { registerAccount } from "@/services/registerAccount";
 import { GLASS_CARD_CLASS } from "@/components/GlassCard";
 import AuthField from "@/components/auth/AuthField";
+import AuthBackground from "@/components/auth/AuthBackground";
 import { authContainerVariants, authItemVariants } from "@/lib/authMotion";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
@@ -78,19 +79,7 @@ export default function Register() {
 
   return (
     <div className="min-h-[100svh] bg-background px-4 py-6 relative overflow-y-auto">
-      {/* Fundo animado */}
-      <div className="fixed inset-0 overflow-hidden pointer-events-none">
-        <motion.div
-          animate={{ x: [0, 50, 0], y: [0, 30, 0] }}
-          transition={{ duration: 8, repeat: Infinity, ease: "easeInOut" }}
-          className="absolute top-10 left-10 w-80 h-80 bg-purple-500/20 rounded-full blur-3xl"
-        />
-        <motion.div
-          animate={{ x: [0, -40, 0], y: [0, 40, 0] }}
-          transition={{ duration: 10, repeat: Infinity, ease: "easeInOut" }}
-          className="absolute bottom-10 right-10 w-80 h-80 bg-pink-500/20 rounded-full blur-3xl"
-        />
-      </div>
+      <AuthBackground fixed />
 
       <div className="relative z-10 min-h-[calc(100svh-3rem)] flex items-center justify-center">
         <motion.div variants={authContainerVariants} initial="hidden" animate="visible" className="w-full max-w-[440px]">
