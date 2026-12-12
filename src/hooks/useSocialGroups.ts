@@ -50,7 +50,12 @@ export function useSocialGroups(active: boolean, user: User | null, onJoined: (g
       setJoinedGroups(joined);
       setIsVip(Boolean(profile?.isVip));
       setGroups(groupList);
-      setSelectedGroupId((current) => current || joined[0] || groupList[0]?.id || null);
+      // joinedGroupIds pode guardar grupo que não existe mais; sem esse filtro
+      // nada ficava selecionado e a aba mostrava só o carrossel.
+      const exists = (id: string | null) => Boolean(id && groupList.some((group) => group.id === id));
+      setSelectedGroupId((current) =>
+        exists(current) ? current : joined.find(exists) || groupList[0]?.id || null,
+      );
     } catch (error) {
       // Antes a falha virava a lista de grupos de demonstração, sem aviso.
       console.error("Erro ao carregar grupos:", error);
