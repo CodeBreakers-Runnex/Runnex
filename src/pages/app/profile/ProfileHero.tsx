@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { motion } from "framer-motion";
 import { Camera, MapPin } from "lucide-react";
 import type { UserProfile } from "@/services/database";
@@ -15,6 +16,10 @@ type Props = {
 export default function ProfileHero({ profile, displayName, fallbackPhotoURL, levelName, onEditPhoto }: Props) {
   const initials = displayName.split(" ").map((n) => n[0]).join("").slice(0, 2).toUpperCase();
   const photoURL = profile?.photoURL || fallbackPhotoURL;
+  // Foto que falhou (ex.: Google devolve 403) mostra as iniciais. Guarda a URL
+  // para tentar de novo se a foto mudar.
+  const [failedPhotoURL, setFailedPhotoURL] = useState<string | null>(null);
+  const showPhoto = Boolean(photoURL) && photoURL !== failedPhotoURL;
 
   return (
       <section className="px-6 mt-8 flex flex-col items-center text-center lg:px-0">
@@ -29,8 +34,8 @@ export default function ProfileHero({ profile, displayName, fallbackPhotoURL, le
                 className="block w-32 h-32 cursor-pointer relative group overflow-hidden rounded-3xl bg-card border border-border"
                 aria-label="Alterar foto de perfil"
             >
-                {photoURL ? (
-                    <img src={photoURL || ""} className="w-full h-full object-cover transition-all group-hover:opacity-40 group-hover:blur-[2px]" alt="avatar" />
+                {showPhoto ? (
+                    <img src={photoURL || ""} className="w-full h-full object-cover transition-all group-hover:opacity-40 group-hover:blur-[2px]" alt={`Foto de ${displayName}`} onError={() => setFailedPhotoURL(photoURL ?? null)} />
                 ) : (
                     <span className="text-4xl font-black font-display text-purple-500 w-full h-full flex items-center justify-center transition-all group-hover:opacity-40">{initials}</span>
                 )}
