@@ -175,6 +175,11 @@ class UserStatsOut(BaseModel):
 class SaveActivityResult(BaseModel):
     id: str
     xp_update_failed: bool = Field(serialization_alias="xpUpdateFailed")
+    # Para a tela de conclusao: o que a corrida rendeu e o XP total depois
+    # dela (o app tira o nivel anterior de total_xp - xp_gained).
+    xp_gained: int = Field(0, serialization_alias="xpGained")
+    coins_credited: int = Field(0, serialization_alias="coinsCredited")
+    total_xp: int | None = Field(None, serialization_alias="totalXp")
 
     @field_validator("id", mode="before")
     @classmethod

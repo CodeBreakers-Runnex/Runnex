@@ -46,7 +46,7 @@ def save_activity(
     # perdeu na rede) devolve a corrida ja salva em vez de duplicar XP e km.
     existing = _activity_by_client_id(db, payload.user_id, payload.client_id)
     if existing is not None:
-        return SaveActivityResult(id=existing.id, xp_update_failed=False)
+        return _result(db, existing, xp_update_failed=False)
 
     # Velocidade e rota ja foram checadas no schema (activity_rules); aqui
     # fica o que depende do banco: ninguem corre mais de 24h em 24h. A janela
@@ -126,7 +126,7 @@ def save_activity(
         db.rollback()
         existing = _activity_by_client_id(db, payload.user_id, payload.client_id)
         if existing is not None:
-            return SaveActivityResult(id=existing.id, xp_update_failed=False)
+            return _result(db, existing, xp_update_failed=False)
         print("ERRO AO SALVAR ATIVIDADE:")
         print(traceback.format_exc(), flush=True)
         raise HTTPException(status_code=500, detail="Erro ao salvar atividade.") from exc
@@ -155,7 +155,22 @@ def save_activity(
     except Exception:
         db.rollback()
 
-    return SaveActivityResult(id=activity.id, xp_update_failed=xp_update_failed)
+    return _result(db, activity, xp_update_failed=xp_update_failed)
+
+
+def _result(db: Session, activity: Activity, *, xp_update_failed: bool) -> SaveActivityResult:
+    """Resposta do POST, com o que a corrida rendeu. Se o XP nao foi aplicado,
+    nao promete XP nem total: a tela de conclusao mostra so os numeros."""
+    if xp_update_failed:
+        return SaveActivityResult(id=activity.id, xp_update_failed=True)
+    user = db.get(User, activity.user_id)
+    return SaveActivityResult(
+        id=activity.id,
+        xp_update_failed=False,
+        xp_gained=activity.xp_gained or 0,
+        coins_credited=activity.coins_credited or 0,
+        total_xp=user.total_xp if user else None,
+    )
 
 
 # Nome padrao dado por pet, tenis, treinador e agenda quando o perfil nasce
