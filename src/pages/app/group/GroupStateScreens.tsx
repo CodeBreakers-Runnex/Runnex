@@ -1,14 +1,10 @@
 // Telas de carregando, erro e grupo não encontrado (antes dentro de Group.tsx).
 import { useNavigate } from "react-router-dom";
+import { GroupSkeleton } from "@/components/skeletons";
 import { Loader2 } from "lucide-react";
 
 export function LoadingScreen() {
-  return (
-    <div className="app-shell flex flex-col items-center justify-center gap-4">
-      <Loader2 className="animate-spin text-purple-500" size={40} />
-      <p className="text-[10px] font-black text-muted-foreground tracking-[0.2em] uppercase">Carregando grupo...</p>
-    </div>
-  );
+  return <GroupSkeleton />;
 }
 
 export function StateScreen({
