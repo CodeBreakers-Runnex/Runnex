@@ -33,6 +33,23 @@ from typing import Optional
 # ---------------------------------------------------------------------------
 
 CONHECIMENTO: dict[str, dict[str, str]] = {
+    # Como o Runnex funciona (botao "?" das telas abre o chat com estas perguntas).
+    "runnex_runcoins": {
+        "curta": "RunCoins são as moedas do Runnex: cada 1 km corrido vale 1 RunCoin, desde que você já tenha adotado um pet. Elas servem para comprar acessórios para o pet na loja.",
+        "detalhada": "Você ganha 1 RunCoin por quilômetro corrido (arredondado), creditado quando a corrida é salva. Só conta depois de adotar um pet: antes disso a corrida dá XP, mas não dá moedas. As moedas ficam na tela do pet e servem para comprar acessórios na loja.",
+    },
+    "runnex_xp": {
+        "curta": "Cada km corrido vale 100 XP, com bônus de 20% se o ritmo médio for mais rápido que 5:00/km. O XP total define o nível: Iniciante, Corredor (1.000), Avançado (5.000), Elite (15.000) e Lenda (50.000).",
+        "detalhada": "O XP vem da distância: 100 XP por km, e a corrida inteira ganha 20% a mais se o ritmo médio for abaixo de 5:00/km. Os níveis seguem o XP total: Iniciante (0), Corredor (1.000), Avançado (5.000), Elite (15.000) e Lenda (50.000). O perfil mostra quanto falta para o próximo nível.",
+    },
+    "runnex_pet": {
+        "curta": "O pet acompanha sua constância: fica feliz com 3 ou mais dias seguidos de corrida, pede uma corrida com 1 ou 2 dias, e sente sua falta quando a sequência zera. Com ele, cada km vira RunCoins para acessórios.",
+        "detalhada": "O humor do pet segue sua sequência de dias correndo: 3 dias ou mais deixa ele feliz e ativo, 1 ou 2 dias faz ele pedir uma corrida, e sem sequência ele fica sentindo sua falta. Ele também sobe de nível com você. Depois de adotar o pet, cada km corrido rende RunCoins para comprar acessórios.",
+    },
+    "runnex_tenis": {
+        "curta": "O Runnex soma os km das corridas ligadas a cada tênis. Com 80% do limite de km que você definiu ele avisa, e com 100% (ou se você marcar como gasto) mostra que é hora de trocar.",
+        "detalhada": "Cada corrida ligada a um tênis soma km a ele. Quando o tênis passa de 80% do limite de km que você definiu, o app avisa; ao chegar a 100%, ou se você marcar como gasto, ele aparece como gasto. Tênis aposentados saem da lista de escolha. Como referência geral, muitos tênis duram entre 500 e 800 km, mas isso varia com o modelo, o peso e o piso.",
+    },
     "tecnica_corrida": {
         "curta": "Mantenha o corpo ereto, olhar para frente, ombros relaxados, braços em 90 graus e pisada com o meio do pé. Passos curtos e rápidos, cadência de 170-180 por minuto.",
         "detalhada": "A técnica correta envolve vários pontos. O corpo fica ereto com leve inclinação para frente. A cabeça fica alinhada com a coluna, olhar no horizonte. Os ombros relaxados. Os braços trabalham em ângulo de 90 graus. A pisada ideal é com o meio do pé. A cadência ideal fica entre 170 e 180 passos por minuto.",
@@ -236,6 +253,11 @@ CONHECIMENTO: dict[str, dict[str, str]] = {
 }
 
 MAPEAMENTO_CONHECIMENTO_CURTO: dict[str, str] = {
+    # Antes dos temas gerais: "desgaste do tênis" não pode cair em "tênis".
+    "runcoin": "runnex_runcoins", "moeda": "runnex_runcoins",
+    "xp": "runnex_xp", "níveis": "runnex_xp", "nível": "runnex_xp",
+    "meu pet": "runnex_pet", "o pet": "runnex_pet", "humor do pet": "runnex_pet",
+    "desgaste": "runnex_tenis", "limite de km": "runnex_tenis",
     "técnica": "tecnica_corrida", "postura": "postura", "passada": "passada", "braço": "braco",
     "intervalado": "treino_intervalado", "fartlek": "treino_fartlek", "longo": "treino_longo",
     "tiro": "treino_tiro", "recuperação": "treino_recuperacao", "contínuo": "treino_continuo",
@@ -1143,11 +1165,13 @@ def responder(mensagem_original: str, estado: EstadoConversa, dados: DadosDoApp)
     if complexa:
         return Resposta(complexa)
 
+    curto = buscar_conhecimento_curto(mensagem_lower)
     intencao = identificar_intencao(mensagem_lower)
-    if intencao:
+    # "como funciona o pet?" e um assunto, nao pedido de ajuda geral: a ajuda
+    # generica so responde quando a frase nao traz um tema conhecido.
+    if intencao and not (intencao == "ajuda" and curto):
         return Resposta(texto_intencao(intencao, estado, dados))
 
-    curto = buscar_conhecimento_curto(mensagem_lower)
     if curto:
         topico, texto = curto
         estado.ultimo_topico_explicado = topico
