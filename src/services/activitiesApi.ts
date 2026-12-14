@@ -5,6 +5,15 @@ import type { ActivityData, FeedActivity, UserStats } from "@/types";
 // dados brutos de documento do Firestore), por isso o parâmetro aceita
 // FeedActivity diretamente em vez de Record<string, unknown>.
 // Exportado porque groupsApi.ts tambem normaliza atividades (feed de grupo).
+/** Resposta de POST /activities. XP e RunCoins alimentam a tela de conclusão. */
+export interface SaveActivityResult {
+  id: string;
+  xpUpdateFailed: boolean;
+  xpGained?: number;
+  coinsCredited?: number;
+  totalXp?: number | null;
+}
+
 export function normalizeActivity(docId: string, data: FeedActivity): FeedActivity {
   return {
     ...data,
@@ -35,7 +44,7 @@ function formatTotalTime(totalSeconds: number): string {
 // próprio (ver backend/app/routers/activities.py) — não precisa mais de uma
 // segunda chamada para atualizar os grupos depois de salvar a corrida.
 export const saveActivity = async (data: ActivityData) => {
-  return api.post<{ id: string; xpUpdateFailed: boolean }>("/activities", data);
+  return api.post<SaveActivityResult>("/activities", data);
 };
 
 export const deleteUserActivities = async (userId: string): Promise<number> => {

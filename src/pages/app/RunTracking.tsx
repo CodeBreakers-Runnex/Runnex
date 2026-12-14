@@ -44,6 +44,7 @@ import type { RunningShoe } from "@/types";
 import ShoePicker from "@/pages/app/run/ShoePicker";
 import RecoverRunDialog from "@/pages/app/run/RecoverRunDialog";
 import MusicSheet from "@/pages/app/run/MusicSheet";
+import RunSummary, { type RunSummaryData } from "@/pages/app/run/RunSummary";
 import { useBackHandler } from "@/hooks/useBackHandler";
 
 const BackgroundGeolocation =
@@ -642,6 +643,9 @@ const RunTracking = () => {
   // O aviso de corrida não finalizada exige escolher Continuar ou Descartar.
   useBackHandler(Boolean(recoverableRun), () => undefined);
   useBackHandler(isMusicOpen, () => setIsMusicOpen(false));
+  // Tela de conclusão: voltar equivale a Concluir.
+  const [summary, setSummary] = useState<{ data: RunSummaryData; to: string } | null>(null);
+  useBackHandler(Boolean(summary), () => { if (summary) navigate(summary.to); });
 
   // Corrida sem distancia real (iniciou sem querer e parou logo em seguida)
   // nao deve tentar salvar: o backend rejeita distance<=0 e isso aparecia
@@ -686,6 +690,15 @@ const RunTracking = () => {
       finishedAt: new Date().toISOString(),
     };
 
+    const summaryBase = {
+      distanceKm: payload.distance,
+      time: payload.time,
+      pace: payload.pace,
+      calories: payload.calories ?? 0,
+      workoutTitle: selection ? plannedWorkout?.title ?? null : null,
+    };
+    const destination = selection ? "/calendario-treinos" : "/";
+
     // Guarda no celular e encerra a corrida; OfflineRunSync envia depois.
     const queueForLater = () => {
       if (!enqueueRun(user.uid, payload, selection?.workoutId ?? null)) return false;
@@ -695,8 +708,7 @@ const RunTracking = () => {
       runningOwner.current = null;
       setIsRunning(false);
       setIsPaused(false);
-      toast.info("Sem conexão com o servidor. A corrida ficou guardada no celular e será enviada sozinha quando a internet voltar.", { duration: 8000 });
-      navigate(selection ? "/calendario-treinos" : "/");
+      setSummary({ data: { ...summaryBase, pending: true }, to: destination });
       return true;
     };
 
@@ -724,22 +736,24 @@ const RunTracking = () => {
         } catch { if (isCurrentAccount()) toast.warning("Corrida salva. Não foi possível vinculá-la ao treino; abra a agenda e selecione esta corrida para tentar novamente.", { duration: 8000 }); }
       }
       if (!isCurrentAccount()) return;
-      if (result.xpUpdateFailed) {
-        toast.warning("Corrida salva, mas nao foi possivel atualizar seu XP agora. Tente novamente mais tarde.", { duration: 8000 });
-      } else {
-        toast.success("Corrida salva com sucesso!");
-      }
+      setSummary({
+        to: destination,
+        data: result.xpUpdateFailed
+          ? { ...summaryBase, notices: ["Não foi possível atualizar seu XP agora. Ele será recalculado mais tarde."] }
+          : { ...summaryBase, xpGained: result.xpGained, coinsCredited: result.coinsCredited, totalXp: result.totalXp },
+      });
+      const addNotice = (notice: string) =>
+        setSummary((current) => current && { ...current, data: { ...current.data, notices: [...(current.data.notices ?? []), notice] } });
       if (selectedShoeId) {
         // Uma falha ao consultar o aviso não deve transformar uma corrida
         // já salva em erro nem incentivar que o usuário salve de novo.
         void getShoes().then((items) => {
           if (!isCurrentAccount()) return;
           const updated = items.find((shoe) => shoe.id === selectedShoeId);
-          if (updated?.status === "worn") toast.warning(`${updated.name}: gasto pelo limite de uso ou pelo desgaste informado. Confira em Meus tênis.`, { duration: 8000 });
-          else if (updated?.status === "attention") toast.warning(`${updated.name}: atenção, ${updated.usagePercent.toFixed(0)}% do limite de uso atingido.`, { duration: 8000 });
+          if (updated?.status === "worn") addNotice(`${updated.name}: gasto pelo limite de uso ou pelo desgaste informado. Confira em Meus tênis.`);
+          else if (updated?.status === "attention") addNotice(`${updated.name}: atenção, ${updated.usagePercent.toFixed(0)}% do limite de uso atingido.`);
         }).catch(() => { /* A corrida já está salva; o aviso aparece em Meus tênis. */ });
       }
-      navigate(selection ? "/calendario-treinos" : "/");
     } catch (error) {
       if (!isCurrentAccount()) return;
       console.error("Erro ao finalizar corrida:", error);
@@ -1017,6 +1031,7 @@ const RunTracking = () => {
         )}
       </AnimatePresence>
 
+      {summary && <RunSummary data={summary.data} onDone={() => navigate(summary.to)} />}
       <AnimatePresence key={`music-${user?.uid}`}>
         {isMusicOpen && (
           <MusicSheet onClose={() => setIsMusicOpen(false)} />
