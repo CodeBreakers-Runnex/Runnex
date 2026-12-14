@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { ChevronDown, Loader2, Play, RotateCw } from "lucide-react";
+import { FeedSkeleton } from "@/components/skeletons";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { useFeed } from "@/hooks/useFeed";
@@ -78,10 +79,7 @@ const Feed = ({ embedded = false }: { embedded?: boolean }) => {
 
             <section className="px-5 mt-6 space-y-6">
               {loading ? (
-                <div className="flex flex-col items-center justify-center py-24 gap-4">
-                  <Loader2 className="animate-spin text-purple-500" size={36} />
-                  <p className="text-muted-foreground font-display tracking-widest text-xs uppercase">Carregando Feed...</p>
-                </div>
+                <FeedSkeleton />
               ) : feed.feedError && activities.length === 0 ? (
                 <LoadRetry
                   className="py-24"

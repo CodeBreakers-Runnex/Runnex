@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, Footprints, Loader2, Plus, RefreshCw } from "lucide-react";
+import { ArrowLeft, Footprints, Plus, RefreshCw } from "lucide-react";
+import { ShoesSkeleton } from "@/components/skeletons";
 
 import { useAuth } from "@/hooks/useAuth";
 import { useShoesManager } from "@/hooks/useShoesManager";
@@ -58,9 +59,7 @@ export default function Shoes() {
       </p>
 
       {loading ? (
-        <div className="flex items-center gap-2 py-10" role="status">
-          <Loader2 className="animate-spin" /> Carregando tênis...
-        </div>
+        <ShoesSkeleton />
       ) : error ? (
         <div className={cn(GLASS_CARD_CLASS, "p-5")} role="alert">
           <p>{error}</p>

@@ -1,4 +1,5 @@
 import { ChevronDown, Loader2, Trophy } from "lucide-react";
+import { RankingSkeleton } from "@/components/skeletons";
 import type { UserProfile } from "@/types";
 import { GLASS_CARD_CLASS } from "@/components/GlassCard";
 import { cn } from "@/lib/utils";
@@ -27,9 +28,7 @@ export default function LeaderboardTab({ ranking, loading, canLoadMore, onLoadMo
 
       <div className="space-y-3">
         {loading && ranking.length === 0 ? (
-          <div className="flex items-center justify-center py-24">
-            <Loader2 className="animate-spin text-purple-500" size={32} />
-          </div>
+          <RankingSkeleton />
         ) : ranking.length === 0 ? (
           <div className={cn(GLASS_CARD_CLASS, "p-10 text-center")}>
             <Trophy className="mx-auto text-muted-foreground/50" size={36} />
