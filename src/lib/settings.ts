@@ -1,8 +1,12 @@
 export type DistanceUnit = "km" | "mi";
 
+/** Tipos de aviso do sino; cada um pode ser desligado nas configurações. */
+export type NoticeType = "tenis" | "meta" | "treino" | "pausa";
+
 export type SettingsState = {
   privateProfile: boolean;
   units: DistanceUnit;
+  notices: Record<NoticeType, boolean>;
 };
 
 const SETTINGS_STORAGE_KEY = "veloxy-settings";
@@ -10,6 +14,7 @@ const SETTINGS_STORAGE_KEY = "veloxy-settings";
 export const defaultSettings: SettingsState = {
   privateProfile: false,
   units: "km",
+  notices: { tenis: true, meta: true, treino: true, pausa: true },
 };
 
 // Unico dono da chave "veloxy-settings" no localStorage — antes Home.tsx e
@@ -18,7 +23,10 @@ export const defaultSettings: SettingsState = {
 export function getStoredSettings(): SettingsState {
   try {
     const stored = localStorage.getItem(SETTINGS_STORAGE_KEY);
-    return stored ? { ...defaultSettings, ...JSON.parse(stored) } : defaultSettings;
+    if (!stored) return defaultSettings;
+    const parsed = JSON.parse(stored);
+    // Merge do objeto de avisos também: um tipo novo nasce ligado.
+    return { ...defaultSettings, ...parsed, notices: { ...defaultSettings.notices, ...parsed.notices } };
   } catch {
     return defaultSettings;
   }

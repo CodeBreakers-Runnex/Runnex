@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { Loader2, LogOut, Pencil, Settings } from "lucide-react";
 import { auth } from "@/config/firebase";
@@ -22,7 +22,13 @@ const Profile = () => {
   const { loading, loadError, profile, stats, runHistory, refresh, retry, setPrivacy, setVip } = useProfileData(user);
   const { theme, changeTheme } = useTheme();
   const [editOpen, setEditOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  // O sino abre direto as configurações (?configuracoes=avisos).
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [settingsOpen, setSettingsOpenState] = useState(() => searchParams.has("configuracoes"));
+  const setSettingsOpen = (open: boolean) => {
+    setSettingsOpenState(open);
+    if (!open && searchParams.has("configuracoes")) setSearchParams({}, { replace: true });
+  };
 
   const displayName = user?.displayName || "Corredor";
   const levelInfo = getLevelFromXP(profile?.totalXP || 0);
