@@ -15,10 +15,16 @@ import {
   Lock,
   Trash2,
   Bell,
+  Smartphone,
 } from "lucide-react";
 import { deleteUserActivities } from "@/services/database";
 import { getStoredSettings, updateStoredSettings } from "@/lib/settings";
 import type { NoticeType, SettingsState } from "@/lib/settings";
+import {
+  PHONE_NOTIFICATIONS_CHANGED,
+  phoneNotificationsSupported,
+  requestPhoneNotificationPermission,
+} from "@/services/phoneNotifications";
 
 const NOTICE_OPTIONS: { type: NoticeType; title: string; description: string }[] = [
   { type: "treino", title: "Treino da agenda", description: "Treino marcado para hoje ou amanhã." },
@@ -220,6 +226,22 @@ export default function SettingsModal({
               <SettingsRow icon={<Bell size={18} />} title="Avisos do sino" description="Escolha o que aparece no sino da tela inicial.">
                 <span />
               </SettingsRow>
+              {phoneNotificationsSupported() && (
+                <SettingsRow icon={<Smartphone size={18} />} title="Notificar no celular" description="Manda estes avisos como notificação, mesmo com o app fechado.">
+                  <ToggleSwitch
+                    label="Notificar no celular"
+                    checked={settings.phoneNotifications}
+                    onChange={async (checked) => {
+                      if (checked && !(await requestPhoneNotificationPermission())) {
+                        toast.error("Permita as notificações do Runnex nas configurações do Android para ligar.");
+                        return;
+                      }
+                      updateSetting("phoneNotifications", checked);
+                      window.dispatchEvent(new Event(PHONE_NOTIFICATIONS_CHANGED));
+                    }}
+                  />
+                </SettingsRow>
+              )}
               <div className="space-y-2 pl-2" role="group" aria-label="Avisos do sino">
                 {NOTICE_OPTIONS.map((option) => (
                   <div key={option.type} className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-background/40 px-4 py-3">
@@ -229,7 +251,10 @@ export default function SettingsModal({
                     </span>
                     <ToggleSwitch
                       checked={settings.notices[option.type]}
-                      onChange={(checked) => updateSetting("notices", { ...settings.notices, [option.type]: checked })}
+                      onChange={(checked) => {
+                        updateSetting("notices", { ...settings.notices, [option.type]: checked });
+                        window.dispatchEvent(new Event(PHONE_NOTIFICATIONS_CHANGED));
+                      }}
                       label={option.title}
                     />
                   </div>

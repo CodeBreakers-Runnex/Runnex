@@ -7,6 +7,8 @@ export type SettingsState = {
   privateProfile: boolean;
   units: DistanceUnit;
   notices: Record<NoticeType, boolean>;
+  /** Mandar os avisos como notificação do celular (só no app Android). */
+  phoneNotifications: boolean;
 };
 
 const SETTINGS_STORAGE_KEY = "veloxy-settings";
@@ -15,6 +17,7 @@ export const defaultSettings: SettingsState = {
   privateProfile: false,
   units: "km",
   notices: { tenis: true, meta: true, treino: true, pausa: true },
+  phoneNotifications: false,
 };
 
 // Unico dono da chave "veloxy-settings" no localStorage — antes Home.tsx e

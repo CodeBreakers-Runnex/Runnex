@@ -16,6 +16,7 @@ import BottomNav from "@/components/BottomNav";
 import SideNav from "@/components/SideNav";
 import TermsGate from "@/components/TermsGate";
 import OfflineRunSync from "@/components/OfflineRunSync";
+import PhoneNotifications from "@/components/PhoneNotifications";
 import PrivateRoute from "@/components/PrivateRoute";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { AuthProvider } from "@/hooks/AuthContext";
@@ -88,6 +89,7 @@ function ProtectedLayout() {
         <BottomNav />
         <TermsGate />
         <OfflineRunSync />
+        <PhoneNotifications />
       </div>
     </PrivateRoute>
   );
