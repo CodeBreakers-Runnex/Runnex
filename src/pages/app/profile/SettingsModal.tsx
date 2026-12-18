@@ -14,10 +14,24 @@ import {
   Ruler,
   Lock,
   Trash2,
+  Bell,
+  Smartphone,
 } from "lucide-react";
 import { deleteUserActivities } from "@/services/database";
 import { getStoredSettings, updateStoredSettings } from "@/lib/settings";
-import type { SettingsState } from "@/lib/settings";
+import type { NoticeType, SettingsState } from "@/lib/settings";
+import {
+  PHONE_NOTIFICATIONS_CHANGED,
+  phoneNotificationsSupported,
+  requestPhoneNotificationPermission,
+} from "@/services/phoneNotifications";
+
+const NOTICE_OPTIONS: { type: NoticeType; title: string; description: string }[] = [
+  { type: "treino", title: "Treino da agenda", description: "Treino marcado para hoje ou amanhã." },
+  { type: "tenis", title: "Desgaste do tênis", description: "Tênis com 80% do limite de km ou gasto." },
+  { type: "meta", title: "Meta semanal em risco", description: "Da quinta em diante, abaixo da metade da meta." },
+  { type: "pausa", title: "Muito tempo sem correr", description: "Depois de 14 dias sem corrida." },
+];
 import { GLASS_CARD_CLASS } from "@/components/GlassCard";
 import { cn } from "@/lib/utils";
 import DeleteAccountSection from "@/components/DeleteAccountSection";
@@ -52,10 +66,13 @@ function SettingsRow({
   );
 }
 
-function ToggleSwitch({ checked, onChange }: { checked: boolean; onChange: (checked: boolean) => void }) {
+function ToggleSwitch({ checked, onChange, label }: { checked: boolean; onChange: (checked: boolean) => void; label?: string }) {
   return (
     <button
       type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
       onClick={() => onChange(!checked)}
       className={`h-7 w-12 rounded-full p-1 transition-colors ${checked ? "bg-purple-600" : "bg-secondary"}`}
     >
@@ -187,7 +204,7 @@ export default function SettingsModal({
               </SettingsRow>
 
               <SettingsRow icon={<Shield size={18} />} title="Perfil privado" description="Oculta seu perfil e suas corridas do feed, dos rankings e dos grupos.">
-                <ToggleSwitch checked={settings.privateProfile} onChange={updatePrivacy} />
+                <ToggleSwitch checked={settings.privateProfile} onChange={updatePrivacy} label="Perfil privado" />
               </SettingsRow>
 
               <SettingsRow icon={<Ruler size={18} />} title="Unidade de distância" description="Usada nos totais da tela inicial. As demais telas mostram em km.">
@@ -205,6 +222,44 @@ export default function SettingsModal({
                   ))}
                 </div>
               </SettingsRow>
+
+              <SettingsRow icon={<Bell size={18} />} title="Avisos do sino" description="Escolha o que aparece no sino da tela inicial.">
+                <span />
+              </SettingsRow>
+              {phoneNotificationsSupported() && (
+                <SettingsRow icon={<Smartphone size={18} />} title="Notificar no celular" description="Manda estes avisos como notificação, mesmo com o app fechado.">
+                  <ToggleSwitch
+                    label="Notificar no celular"
+                    checked={settings.phoneNotifications}
+                    onChange={async (checked) => {
+                      if (checked && !(await requestPhoneNotificationPermission())) {
+                        toast.error("Permita as notificações do Runnex nas configurações do Android para ligar.");
+                        return;
+                      }
+                      updateSetting("phoneNotifications", checked);
+                      window.dispatchEvent(new Event(PHONE_NOTIFICATIONS_CHANGED));
+                    }}
+                  />
+                </SettingsRow>
+              )}
+              <div className="space-y-2 pl-2" role="group" aria-label="Avisos do sino">
+                {NOTICE_OPTIONS.map((option) => (
+                  <div key={option.type} className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-background/40 px-4 py-3">
+                    <span>
+                      <span className="settings-title block text-xs font-black text-foreground">{option.title}</span>
+                      <span className="settings-muted block text-[10px] text-muted-foreground">{option.description}</span>
+                    </span>
+                    <ToggleSwitch
+                      checked={settings.notices[option.type]}
+                      onChange={(checked) => {
+                        updateSetting("notices", { ...settings.notices, [option.type]: checked });
+                        window.dispatchEvent(new Event(PHONE_NOTIFICATIONS_CHANGED));
+                      }}
+                      label={option.title}
+                    />
+                  </div>
+                ))}
+              </div>
 
               <div className="pt-2">
                 <button
