@@ -50,6 +50,8 @@ export const db = initializeFirestore(app, {
 // direto para /auth/action com mode+oobCode na query, sem passar pela
 // pagina padrao do Firebase.
 export const actionCodeSettings = {
-  url: `${window.location.origin}/auth/action`,
+  // Endereco fixo do site: no APK window.location.origin e https://localhost,
+  // e o link recebido no e-mail nao abriria.
+  url: "https://veloxy-run.web.app/auth/action",
   handleCodeInApp: true,
 };
