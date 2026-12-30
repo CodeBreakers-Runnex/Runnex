@@ -42,7 +42,7 @@ describe("StickerSheet", () => {
     expect(await screen.findByRole("button", { name: "Parciais" })).toBeInTheDocument();
     unmount();
     render(<StickerSheet open onClose={() => {}} data={data} loadSplits={() => Promise.reject(new Error("offline"))} />);
-    await waitFor(() => expect(screen.getByRole("button", { name: "Empilhado" })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Placar" })).toBeInTheDocument());
     expect(screen.queryByRole("button", { name: "Parciais" })).toBeNull();
   });
 
