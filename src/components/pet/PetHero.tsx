@@ -1,4 +1,5 @@
 import { motion } from "framer-motion";
+import HelpButton from "@/components/help/HelpButton";
 import type { PetAccessorySlot, PetSpecies } from "@/types";
 import { GLASS_CARD_CLASS } from "@/components/GlassCard";
 import { cn } from "@/lib/utils";
@@ -109,8 +110,11 @@ export default function PetHero({ species, speciesInfo, name, mood, glowSize, eq
       <p className="mt-5 font-display text-2xl font-black uppercase tracking-tighter">{name}</p>
       <p className="mt-1 text-xs font-black uppercase tracking-widest text-muted-foreground">{speciesInfo?.label}</p>
       {speciesInfo && <p className="mt-1 text-[10px] font-black uppercase tracking-[0.18em] text-purple-400">{speciesInfo.tagline}</p>}
-      <div className="mt-3 rounded-full border border-border bg-card px-4 py-1.5 text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
-        {PET_MOOD_LABEL[mood]}
+      <div className="mt-3 flex items-center gap-1">
+        <div className="rounded-full border border-border bg-card px-4 py-1.5 text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
+          {PET_MOOD_LABEL[mood]}
+        </div>
+        <HelpButton topic="pet" />
       </div>
 
       <div className={cn(GLASS_CARD_CLASS, "mt-6 w-full max-w-sm p-5")}>

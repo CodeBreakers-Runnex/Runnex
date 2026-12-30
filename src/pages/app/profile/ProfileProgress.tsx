@@ -1,4 +1,5 @@
 import { motion } from "framer-motion";
+import HelpButton from "@/components/help/HelpButton";
 import { BarChart3, Calendar, ChevronRight, Footprints, Moon, PawPrint, Watch, Zap } from "lucide-react";
 import type { UserProfile, UserStats } from "@/services/database";
 import { getLevelFromXP } from "@/lib/gamification";
@@ -80,7 +81,10 @@ export default function ProfileProgress({ profile, stats, onNavigate, onAdjustGo
                 whileHover={{ y: -3 }}
                 className={cn(GLASS_CARD_CLASS, "p-6 relative overflow-hidden")}
             >
-                <p className="text-[10px] font-black text-muted-foreground uppercase tracking-widest mb-1">XP Total</p>
+                <div className="mb-1 flex items-center gap-1">
+                    <p className="text-[10px] font-black text-muted-foreground uppercase tracking-widest">XP Total</p>
+                    <HelpButton topic="xp" className="h-5 w-5" />
+                </div>
                 <div className="flex items-baseline gap-1">
                     <span className="text-3xl font-black font-display">{profile?.totalXP?.toLocaleString("pt-BR") || "0"}</span>
                     <span className="text-xs font-bold text-orange-500 uppercase">XP</span>

@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { ArrowLeft, Bot, Loader2, Send, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { useAuth } from "@/hooks/useAuth";
+import { COACH_DRAFT_STATE } from "@/components/help/HelpButton";
 import { ApiError } from "@/services/apiClient";
 import { sendChatbotMessage } from "@/services/chatbotApi";
 import {
@@ -60,7 +61,12 @@ export default function Coach() {
 
   const [messages, setMessages] = useState<CoachMessage[]>(() => (uid ? loadCoachHistory(uid) : []));
   const [historyOwner, setHistoryOwner] = useState(uid);
-  const [text, setText] = useState("");
+  const location = useLocation();
+  // Botão "?" das telas: chega com a dúvida escrita no campo, sem enviar.
+  const [text, setText] = useState(() => {
+    const draft = (location.state as Record<string, unknown> | null)?.[COACH_DRAFT_STATE];
+    return typeof draft === "string" ? draft : "";
+  });
   const [sending, setSending] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
 
@@ -69,6 +75,13 @@ export default function Coach() {
     setHistoryOwner(uid);
     setMessages(uid ? loadCoachHistory(uid) : []);
   }
+
+  // Some o rascunho do histórico: voltar ou recarregar não o escreve de novo.
+  useEffect(() => {
+    if ((location.state as Record<string, unknown> | null)?.[COACH_DRAFT_STATE]) {
+      navigate(location.pathname, { replace: true, state: null });
+    }
+  }, [location.state, location.pathname, navigate]);
 
   useEffect(() => {
     if (uid) saveCoachHistory(uid, messages);
@@ -186,6 +199,8 @@ export default function Coach() {
             value={text}
             onChange={(e) => setText(e.target.value)}
             placeholder="Pergunte ao treinador..."
+            aria-label="Mensagem para o treinador"
+            autoFocus={Boolean(text)}
             maxLength={1000}
             className="flex-1 bg-secondary border border-input rounded-xl px-4 py-3 text-sm outline-none focus:border-purple-500 transition"
           />

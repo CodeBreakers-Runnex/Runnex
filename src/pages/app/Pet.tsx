@@ -1,4 +1,5 @@
 import { useState } from "react";
+import HelpButton from "@/components/help/HelpButton";
 import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { ArrowLeft, ShoppingBag } from "lucide-react";
@@ -97,6 +98,7 @@ export default function Pet() {
               🪙 {(profile.petCoins || 0).toLocaleString("pt-BR")}
             </div>
           )}
+          <HelpButton topic="runcoins" />
         </div>
       </header>
 

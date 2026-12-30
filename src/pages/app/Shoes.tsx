@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import HelpButton from "@/components/help/HelpButton";
 import { useNavigate } from "react-router-dom";
 import { ArrowLeft, Footprints, Plus, RefreshCw } from "lucide-react";
 import { ShoesSkeleton } from "@/components/skeletons";
@@ -42,6 +43,7 @@ export default function Shoes() {
           <ArrowLeft size={20} />
         </button>
         <ScreenTitle title="Meus tênis" className="flex-1" />
+        <HelpButton topic="tenis" className="h-9 w-9" />
         <button
           disabled={loading || !!error || locked}
           onClick={() => openForm(null)}
