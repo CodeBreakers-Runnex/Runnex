@@ -103,13 +103,13 @@ describe("projeção do trajeto", () => {
 });
 
 describe("estilos disponíveis", () => {
-  it("sem trajeto nem data: só empilhado e distância", () => {
-    expect(availableStickerStyles(base).map((s) => s.id)).toEqual(["empilhado", "distancia", "baloes", "tabela", "lateral", "icone", "cidade"]);
+  it("sem trajeto nem data: só os modelos que não dependem deles", () => {
+    expect(availableStickerStyles(base).map((s) => s.id)).toEqual(["placar", "medalha", "pista", "velocidade", "painel", "fita", "cidade"]);
   });
 
   it("com trajeto liberam trajeto e linha; com data libera hora", () => {
     const ids = availableStickerStyles({ ...base, route, date: new Date(2026, 8, 1, 18, 9) }).map((s) => s.id);
-    expect(ids).toEqual(["empilhado", "trajeto", "linha", "hora", "distancia", "etiqueta", "baloes", "tabela", "lateral", "icone", "cidade"]);
+    expect(ids).toEqual(["placar", "trajeto", "faixa", "peitoral", "medalha", "pista", "velocidade", "relogio", "painel", "fita", "cidade"]);
   });
 
   it("data inválida não libera o estilo hora", () => {

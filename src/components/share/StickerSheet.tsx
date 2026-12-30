@@ -82,7 +82,7 @@ export default function StickerSheet({ open, onClose, data, loadSplits, onShareT
   const [splits, setSplits] = useState<RunSplit[] | null>(null);
   const stickerData = useMemo<StickerData>(() => ({ ...data, city, splits: data.splits ?? splits }), [data, city, splits]);
   const styles = useMemo(() => availableStickerStyles(stickerData), [stickerData]);
-  const [chosen, setChosen] = useState<StickerStyleId>("empilhado");
+  const [chosen, setChosen] = useState<StickerStyleId>("placar");
   const [busy, setBusy] = useState<Busy>(null);
   const loadSplitsRef = useRef(loadSplits);
   loadSplitsRef.current = loadSplits;
