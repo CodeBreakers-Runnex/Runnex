@@ -5,6 +5,8 @@ import { FeedSkeleton } from "@/components/skeletons";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { useFeed } from "@/hooks/useFeed";
+import { useNotices } from "@/hooks/useNotices";
+import NoticesSheet from "@/components/notices/NoticesSheet";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import ActivityCard from "@/components/ActivityCard";
 import { getBestUserPhotoURL } from "@/lib/user-photo";
@@ -19,6 +21,11 @@ const Feed = ({ embedded = false }: { embedded?: boolean }) => {
   const { user } = useAuth();
   const navigate = useNavigate();
   const feed = useFeed(user);
+  const { notices, refresh: refreshNotices } = useNotices(user);
+  const [noticesOpen, setNoticesOpen] = useState(false);
+  // As curtidas contam como vistas ao abrir o sino; guarda se havia novas
+  // para mostrar o item "Curtidas novas" na lista aberta.
+  const [likesAtOpen, setLikesAtOpen] = useState(false);
   const { activities, athletes, loading } = feed;
   const [query, setQuery] = useState("");
   const { refreshing, pullDist } = usePullToRefresh(feed.refresh);
@@ -59,12 +66,17 @@ const Feed = ({ embedded = false }: { embedded?: boolean }) => {
         <FeedHeader
           displayName={user?.displayName || "Corredor"}
           photoURL={getBestUserPhotoURL(user)}
-          hasNewLikes={feed.hasNewLikes}
+          hasNewLikes={feed.hasNewLikes || notices.length > 0}
           stats={feed.stats}
           query={query}
           onQueryChange={setQuery}
           onProfile={() => navigate("/profile")}
-          onBell={feed.markLikesSeen}
+          onBell={() => {
+            setLikesAtOpen(feed.hasNewLikes);
+            feed.markLikesSeen();
+            void refreshNotices();
+            setNoticesOpen(true);
+          }}
         />
       )}
 
@@ -141,6 +153,7 @@ const Feed = ({ embedded = false }: { embedded?: boolean }) => {
           </motion.div>
         )}
       </AnimatePresence>
+      <NoticesSheet open={noticesOpen} onClose={() => setNoticesOpen(false)} notices={notices} newLikes={likesAtOpen} />
     </div>
   );
 };
