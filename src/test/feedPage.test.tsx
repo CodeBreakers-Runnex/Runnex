@@ -22,6 +22,8 @@ vi.mock("@/config/firebase", () => ({ auth: {}, db: {}, storage: {} }));
 // estatísticas quando o usuário muda.
 const authState = vi.hoisted(() => ({ user: { uid: "ana", displayName: "Ana", photoURL: null, providerData: [] } }));
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => authState }));
+// Os avisos do sino têm teste próprio (notices.test.tsx).
+vi.mock("@/hooks/useNotices", () => ({ useNotices: () => ({ notices: [], refresh: () => Promise.resolve() }) }));
 vi.mock("@/services/database", () => ({
   subscribeToFeed: (cb: (data: FeedActivity[]) => void, _limit?: number, onError?: (e: unknown) => void) => {
     mocks.subscriptions += 1;
