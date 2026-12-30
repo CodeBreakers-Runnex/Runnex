@@ -42,6 +42,10 @@ describe("corrida iniciada por treino", () => {
     expect(mocks.save.mock.invocationCallOrder[0]).toBeLessThan(mocks.complete.mock.invocationCallOrder[0]);
     expect(localStorage.getItem("veloxy_active_run_v1")).toBeNull();
     expect(localStorage.getItem("runnex_planned_run_v1")).toBeNull();
+    // A tela de conclusão aparece antes de voltar para a agenda.
+    await screen.findByText("Corrida concluída!");
+    expect(mocks.navigate).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Concluir" }));
     expect(mocks.navigate).toHaveBeenCalledWith("/calendario-treinos");
   });
   it("preserva a corrida salva quando o vínculo falha", async () => {
@@ -49,6 +53,7 @@ describe("corrida iniciada por treino", () => {
     await finish();
     await waitFor(() => expect(mocks.warn).toHaveBeenCalledWith(expect.stringContaining("Corrida salva"), expect.anything()));
     expect(mocks.save).toHaveBeenCalledTimes(1);
+    fireEvent.click(await screen.findByRole("button", { name: "Concluir" }));
     expect(mocks.navigate).toHaveBeenCalledWith("/calendario-treinos");
   });
   it("recusa do servidor mantém o rascunho e não conclui o treino", async () => {
@@ -63,7 +68,9 @@ describe("corrida iniciada por treino", () => {
   it("sem rede, guarda a corrida na fila com o treino e encerra a tela", async () => {
     mocks.save.mockRejectedValue(new TypeError("Failed to fetch"));
     await finish();
-    await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith("/calendario-treinos"));
+    expect(await screen.findByText(/será enviada quando a internet voltar/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Concluir" }));
+    expect(mocks.navigate).toHaveBeenCalledWith("/calendario-treinos");
     const queued = JSON.parse(localStorage.getItem("runnex-offline-runs:ana")!);
     expect(queued).toHaveLength(1);
     expect(queued[0].workoutId).toBe(5);
