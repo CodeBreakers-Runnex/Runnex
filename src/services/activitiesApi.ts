@@ -1,4 +1,5 @@
 import { api, ApiError, OWN_DATA_CACHE_MS } from "@/services/apiClient";
+import type { RunSplit } from "@/lib/runSplits";
 import type { ActivityData, FeedActivity, UserStats } from "@/types";
 
 // Fase 1: os 3 chamadores passam objetos já tipados vindos da API (não mais
@@ -37,6 +38,9 @@ function formatTotalTime(totalSeconds: number): string {
 export const saveActivity = async (data: ActivityData) => {
   return api.post<{ id: string; xpUpdateFailed: boolean }>("/activities", data);
 };
+
+/** Parciais por km de uma corrida do próprio usuário. */
+export const getActivitySplits = (activityId: string) => api.get<RunSplit[]>(`/activities/${activityId}/splits`);
 
 export const deleteUserActivities = async (userId: string): Promise<number> => {
   const { deleted_count: deletedCount } = await api.delete<{ deleted_count: number }>(

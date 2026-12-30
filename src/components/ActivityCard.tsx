@@ -1,8 +1,12 @@
-import { memo } from "react";
+import { memo, useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import { Heart, Share2 } from "lucide-react";
 import { RouteSVGPreview } from "./RouteSVGPreview";
-import { getActivityBadge, formatCardDate, shareActivity } from "@/lib/feed-utils";
+import { getActivityBadge, formatCardDate, shareActivity, toDateSafe } from "@/lib/feed-utils";
+import StickerSheet from "@/components/share/StickerSheet";
+import { getActivitySplits } from "@/services/activitiesApi";
+import { getStoredSettings } from "@/lib/settings";
+import type { StickerData } from "@/lib/runSticker";
 import SafeAvatar from "@/components/SafeAvatar";
 import type { FeedActivity } from "@/types";
 import { GLASS_CARD_CLASS } from "@/components/GlassCard";
@@ -18,6 +22,19 @@ export interface ActivityCardProps {
 const ActivityCard = ({ item, userUid, idx, onLike }: ActivityCardProps) => {
   const isLiked = Boolean(userUid && item.likes?.includes(userUid));
   const badge = getActivityBadge(item.distance || 0);
+  const [stickerOpen, setStickerOpen] = useState(false);
+  const stickerData = useMemo<StickerData>(
+    () => ({
+      distanceKm: item.distance || 0,
+      durationSeconds: item.durationSeconds || 0,
+      pace: item.pace,
+      route: item.route,
+      date: toDateSafe(item.timestamp) ?? (item.createdAtMs ? new Date(item.createdAtMs) : null),
+      unit: getStoredSettings().units,
+      elevationGainM: item.elevationGainM,
+    }),
+    [item.distance, item.durationSeconds, item.pace, item.route, item.timestamp, item.createdAtMs, item.elevationGainM],
+  );
 
   return (
     <motion.div
@@ -105,13 +122,14 @@ const ActivityCard = ({ item, userUid, idx, onLike }: ActivityCardProps) => {
           </button>
         </div>
         <button
-          onClick={() => shareActivity(item)}
+          onClick={() => setStickerOpen(true)}
           className="w-9 h-9 rounded-2xl bg-secondary/60 border border-input/50 flex items-center justify-center active:scale-95 transition-transform group hover:border-purple-500/40 hover:bg-purple-500/10"
           aria-label="Compartilhar corrida"
         >
           <Share2 size={15} className="text-muted-foreground group-hover:text-purple-400 transition-colors" />
         </button>
       </div>
+      <StickerSheet open={stickerOpen} onClose={() => setStickerOpen(false)} data={stickerData} loadSplits={userUid === item.userId ? () => getActivitySplits(item.id) : undefined} onShareText={() => shareActivity(item)} />
     </motion.div>
   );
 };
