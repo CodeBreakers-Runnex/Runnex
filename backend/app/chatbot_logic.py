@@ -32,7 +32,30 @@ from typing import Optional
 # Base de conhecimento
 # ---------------------------------------------------------------------------
 
+# Avisos de saude. O chatbot da so orientacao geral: prescrever dieta e
+# atividade privativa do nutricionista (Lei 8.234/1991), e dose de suplemento
+# ou diagnostico ficam com nutricionista, medico ou fisioterapeuta.
+AVISO_NUTRICAO = "Orientação geral, não substitui nutricionista."
+AVISO_SAUDE = "Orientação geral, não substitui médico ou outro profissional de saúde."
+
 CONHECIMENTO: dict[str, dict[str, str]] = {
+    # Como o Runnex funciona (botao "?" das telas abre o chat com estas perguntas).
+    "runnex_runcoins": {
+        "curta": "RunCoins são as moedas do Runnex: cada 1 km corrido vale 1 RunCoin, desde que você já tenha adotado um pet. Elas servem para comprar acessórios para o pet na loja.",
+        "detalhada": "Você ganha 1 RunCoin por quilômetro corrido (arredondado), creditado quando a corrida é salva. Só conta depois de adotar um pet: antes disso a corrida dá XP, mas não dá moedas. As moedas ficam na tela do pet e servem para comprar acessórios na loja.",
+    },
+    "runnex_xp": {
+        "curta": "Cada km corrido vale 100 XP, com bônus de 20% se o ritmo médio for mais rápido que 5:00/km. O XP total define o nível: Iniciante, Corredor (1.000), Avançado (5.000), Elite (15.000) e Lenda (50.000).",
+        "detalhada": "O XP vem da distância: 100 XP por km, e a corrida inteira ganha 20% a mais se o ritmo médio for abaixo de 5:00/km. Os níveis seguem o XP total: Iniciante (0), Corredor (1.000), Avançado (5.000), Elite (15.000) e Lenda (50.000). O perfil mostra quanto falta para o próximo nível.",
+    },
+    "runnex_pet": {
+        "curta": "O pet acompanha sua constância: fica feliz com 3 ou mais dias seguidos de corrida, pede uma corrida com 1 ou 2 dias, e sente sua falta quando a sequência zera. Com ele, cada km vira RunCoins para acessórios.",
+        "detalhada": "O humor do pet segue sua sequência de dias correndo: 3 dias ou mais deixa ele feliz e ativo, 1 ou 2 dias faz ele pedir uma corrida, e sem sequência ele fica sentindo sua falta. Ele também sobe de nível com você. Depois de adotar o pet, cada km corrido rende RunCoins para comprar acessórios.",
+    },
+    "runnex_tenis": {
+        "curta": "O Runnex soma os km das corridas ligadas a cada tênis. Com 80% do limite de km que você definiu ele avisa, e com 100% (ou se você marcar como gasto) mostra que é hora de trocar.",
+        "detalhada": "Cada corrida ligada a um tênis soma km a ele. Quando o tênis passa de 80% do limite de km que você definiu, o app avisa; ao chegar a 100%, ou se você marcar como gasto, ele aparece como gasto. Tênis aposentados saem da lista de escolha. Como referência geral, muitos tênis duram entre 500 e 800 km, mas isso varia com o modelo, o peso e o piso.",
+    },
     "tecnica_corrida": {
         "curta": "Mantenha o corpo ereto, olhar para frente, ombros relaxados, braços em 90 graus e pisada com o meio do pé. Passos curtos e rápidos, cadência de 170-180 por minuto.",
         "detalhada": "A técnica correta envolve vários pontos. O corpo fica ereto com leve inclinação para frente. A cabeça fica alinhada com a coluna, olhar no horizonte. Os ombros relaxados. Os braços trabalham em ângulo de 90 graus. A pisada ideal é com o meio do pé. A cadência ideal fica entre 170 e 180 passos por minuto.",
@@ -78,8 +101,8 @@ CONHECIMENTO: dict[str, dict[str, str]] = {
         "detalhada": "O treino de ritmo é correr de 20 a 40 minutos no seu limiar anaeróbico. É o pace mais rápido que você sustenta por cerca de uma hora.",
     },
     "pre_treino": {
-        "curta": "Refeição completa 2-3h antes, ou lanche leve 30-60min antes.",
-        "detalhada": "Refeição completa 2-3 horas antes com carboidratos e proteína magra. Lanche leve 30-60 minutos antes.",
+        "curta": "Refeição completa 2-3h antes, ou lanche leve 30-60min antes. O que cai bem varia de pessoa para pessoa. Orientação geral, não substitui nutricionista.",
+        "detalhada": "Refeição completa 2-3 horas antes com carboidratos e proteína magra, ou um lanche leve 30-60 minutos antes. O que cai bem no estômago varia de pessoa para pessoa: teste nos treinos, nunca no dia da prova. Para um plano seu, procure um nutricionista. Orientação geral, não substitui nutricionista.",
     },
     # pos_treino, hidratacao e alimentacao_corrida: so entra o que foi conferido
     # nas diretrizes (ISSN 2017 e ACSM). Os textos antigos traziam volumes e uma
@@ -98,16 +121,16 @@ CONHECIMENTO: dict[str, dict[str, str]] = {
         "detalhada": "Para esforços de mais de 1 hora em intensidade alta, a posição da ISSN e as orientações do ACSM citam cerca de 30 a 60 g de carboidrato por hora durante a corrida; em esforços muito longos as recomendações podem ser maiores. Depois do treino, uma proteína de boa qualidade em até 2 horas ajuda na recuperação muscular, junto com carboidrato para repor a energia. Alimentação e hidratação variam de pessoa para pessoa: para um plano seu, procure um nutricionista. Orientação geral, não substitui nutricionista.",
     },
     "suplementos": {
-        "curta": "Whey, creatina e cafeína podem ajudar. Consulte nutricionista.",
-        "detalhada": "Whey protein ajuda na recuperação. Creatina ajuda na força. Cafeína melhora performance.",
+        "curta": "Suplemento não é obrigatório para correr: comida de verdade costuma dar conta. Alguns, como a cafeína, têm estudos em provas de resistência, mas o efeito e a dose variam de pessoa para pessoa e podem ter contraindicação. Antes de usar qualquer um, fale com um nutricionista ou médico. Orientação geral, não substitui nutricionista.",
+        "detalhada": "Antes de pensar em suplemento, vale acertar a alimentação do dia a dia, o sono e a hidratação. Cafeína, creatina e proteínas em pó têm estudos em atletas, mas o benefício depende do tipo de treino, da dose e da pessoa, e alguns podem não ser indicados para quem tem condições como pressão alta, problemas cardíacos ou renais, ou para quem usa remédios. Por isso o Runnex não indica suplemento nem dose: quem pode fazer isso é um nutricionista ou médico. Orientação geral, não substitui nutricionista.",
     },
     "emagrecimento": {
-        "curta": "Corrida queima 60-100 calorias por km. Dieta é 70% do resultado.",
-        "detalhada": "Corrida queima 60-100 calorias por quilômetro. Dieta é 70% do resultado.",
+        "curta": "Correr ajuda, mas o resultado depende do conjunto: alimentação, sono, constância e treino. O gasto de energia de cada corrida varia com o seu peso, o ritmo e o percurso. Para um plano seguro, procure um nutricionista. Orientação geral, não substitui nutricionista.",
+        "detalhada": "A corrida ajuda a perder peso como parte de um conjunto que inclui alimentação, sono e constância. O gasto de energia de cada corrida muda bastante com o peso, o ritmo, o terreno e o condicionamento, então qualquer número fixo engana. Evite dietas muito restritivas junto com aumento de treino, porque isso aumenta o risco de lesão e cansaço. Um nutricionista pode montar um plano para você. Orientação geral, não substitui nutricionista.",
     },
     "lesoes_comuns": {
-        "curta": "Canelite, fascite, joelho de corredor e tendinite são as mais comuns.",
-        "detalhada": "As lesões mais comuns: canelite, fascite plantar, joelho de corredor e tendinite de Aquiles.",
+        "curta": "Canelite, fascite, joelho de corredor e tendinite são as mais comuns. Dor que não passa ou piora: pare de correr e procure um médico ou fisioterapeuta. Orientação geral, não substitui médico ou outro profissional de saúde.",
+        "detalhada": "As lesões mais comuns: canelite, fascite plantar, joelho de corredor e tendinite de Aquiles. Costumam vir de aumento rápido de volume, pouco descanso ou tênis gasto. Se a dor não passa com alguns dias de descanso, piora durante a corrida, faz você mancar ou vem com inchaço, pare e procure um médico ou fisioterapeuta. Orientação geral, não substitui médico ou outro profissional de saúde.",
     },
     "prevencao": {
         "curta": "Regra dos 10%: não aumente volume mais que 10% por semana.",
@@ -134,8 +157,8 @@ CONHECIMENTO: dict[str, dict[str, str]] = {
         "detalhada": "O relógio GPS é o acessório mais útil. Para segurança, use refletivos.",
     },
     "iniciante": {
-        "curta": "Comece alternando corrida e caminhada. 3x por semana, 20-30min.",
-        "detalhada": "Para iniciantes, comece alternando corrida com caminhada. 3x por semana, 20-30 minutos.",
+        "curta": "Comece alternando corrida e caminhada. 3x por semana, 20-30min. Se você tem doença do coração, diabetes, pressão alta ou sente dor no peito, passe por uma avaliação médica antes. Orientação geral, não substitui médico ou outro profissional de saúde.",
+        "detalhada": "Para iniciantes, comece alternando corrida com caminhada, 3x por semana, 20-30 minutos, e aumente aos poucos. Se você tem doença do coração, diabetes, problema nos rins ou pressão alta, ou sente dor no peito, falta de ar ou tontura ao se esforçar, passe por uma avaliação médica antes de começar. Orientação geral, não substitui médico ou outro profissional de saúde.",
     },
     "intermediario": {
         "curta": "Semana típica: intervalado, corrida leve, ritmo, longão e recuperação.",
@@ -166,8 +189,8 @@ CONHECIMENTO: dict[str, dict[str, str]] = {
         "detalhada": "A maratona é o desafio máximo. Cuidado com a parede no km 30-35.",
     },
     "frequencia_cardiaca": {
-        "curta": "5 zonas de treino baseadas na FC máxima (220 - idade).",
-        "detalhada": "Existem 5 zonas de treinamento baseadas na frequência cardíaca máxima.",
+        "curta": "5 zonas de treino baseadas na FC máxima. A conta 220 - idade é só uma estimativa e pode errar bastante; um teste de esforço dá o valor real. Orientação geral, não substitui médico ou outro profissional de saúde.",
+        "detalhada": "Existem 5 zonas de treinamento baseadas na frequência cardíaca máxima. A fórmula 220 - idade é só uma estimativa e pode errar bastante para mais ou para menos. Um teste de esforço feito com médico dá o seu valor real, e é recomendado para quem tem problema cardíaco ou usa remédio que mexe com os batimentos. Orientação geral, não substitui médico ou outro profissional de saúde.",
     },
     "vo2max": {
         "curta": "Capacidade máxima de consumo de oxigênio. Melhore com intervalados.",
@@ -236,6 +259,11 @@ CONHECIMENTO: dict[str, dict[str, str]] = {
 }
 
 MAPEAMENTO_CONHECIMENTO_CURTO: dict[str, str] = {
+    # Antes dos temas gerais: "desgaste do tênis" não pode cair em "tênis".
+    "runcoin": "runnex_runcoins", "moeda": "runnex_runcoins",
+    "xp": "runnex_xp", "níveis": "runnex_xp", "nível": "runnex_xp",
+    "meu pet": "runnex_pet", "o pet": "runnex_pet", "humor do pet": "runnex_pet",
+    "desgaste": "runnex_tenis", "limite de km": "runnex_tenis",
     "técnica": "tecnica_corrida", "postura": "postura", "passada": "passada", "braço": "braco",
     "intervalado": "treino_intervalado", "fartlek": "treino_fartlek", "longo": "treino_longo",
     "tiro": "treino_tiro", "recuperação": "treino_recuperacao", "contínuo": "treino_continuo",
@@ -826,6 +854,25 @@ def _comando_aprender(corpo: str, estado: EstadoConversa) -> str:
     return f"Aprendi! Agora sei responder sobre '{pergunta}'"
 
 
+_PEDE_SAUDE = re.compile(
+    r"\b(suplement\w*|whey|creatina|cafe[íi]na|dieta\w*|emagrec\w*|peso|calorias?|kcal"
+    r"|les[ãa]o|les[õo]es|dor(?:es)?|machuc\w*|m[ée]dic\w*|rem[ée]dios?|cora[çc][ãa]o"
+    r"|press[ãa]o|diabet\w*|lesionad\w*)\b"
+)
+
+
+def _com_aviso_se_saude(mensagem_lower: str, resposta: str) -> str:
+    """Resposta ensinada pelo usuario volta como ele escreveu, mas pergunta de
+    nutricao ou saude ganha o aviso (o texto nao foi conferido por ninguem)."""
+    if "não substitui" in resposta.lower():
+        return resposta
+    if _PEDE_BEBIDA.search(mensagem_lower) or _PEDE_COMIDA.search(mensagem_lower):
+        return f"{resposta} {AVISO_NUTRICAO}"
+    if _PEDE_SAUDE.search(mensagem_lower):
+        return f"{resposta} {AVISO_SAUDE}"
+    return resposta
+
+
 def _encontrar_resposta_similar(estado: EstadoConversa, pergunta_lower: str) -> Optional[str]:
     aprendidas = estado.respostas_aprendidas
     chave = normalizar_texto(pergunta_lower)
@@ -944,8 +991,6 @@ def _analisar_pergunta_complexa(
 # com "sedentario", e "ritmo", "recuperacao" e "meia" venceriam a pergunta
 # antes de "depois de correr". Conteudo: so o que foi conferido nas diretrizes
 # (ISSN 2017 e ACSM). Sem litros, ml, calorias ou peso.
-
-AVISO_NUTRICAO = "Orientação geral, não substitui nutricionista."
 
 _PEDE_BEBIDA = re.compile(r"\b(hidrata\w*|beber|bebidas?|[áa]gua|sede|desidrata\w*|isot[ôo]nic\w*)\b")
 _PEDE_COMIDA = re.compile(
@@ -1126,7 +1171,7 @@ def responder(mensagem_original: str, estado: EstadoConversa, dados: DadosDoApp)
 
     aprendida = _encontrar_resposta_similar(estado, mensagem_lower)
     if aprendida:
-        return Resposta(aprendida)
+        return Resposta(_com_aviso_se_saude(mensagem_lower, aprendida))
 
     nutricao = _pergunta_nutricao(mensagem_lower, distancia, estado, dados)
     if nutricao:
@@ -1143,11 +1188,13 @@ def responder(mensagem_original: str, estado: EstadoConversa, dados: DadosDoApp)
     if complexa:
         return Resposta(complexa)
 
+    curto = buscar_conhecimento_curto(mensagem_lower)
     intencao = identificar_intencao(mensagem_lower)
-    if intencao:
+    # "como funciona o pet?" e um assunto, nao pedido de ajuda geral: a ajuda
+    # generica so responde quando a frase nao traz um tema conhecido.
+    if intencao and not (intencao == "ajuda" and curto):
         return Resposta(texto_intencao(intencao, estado, dados))
 
-    curto = buscar_conhecimento_curto(mensagem_lower)
     if curto:
         topico, texto = curto
         estado.ultimo_topico_explicado = topico

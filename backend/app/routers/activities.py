@@ -16,6 +16,7 @@ from app.rate_limit import rate_limit
 from app.route_privacy import trim_route_edges
 from app.performance import performance_summary
 from app.schemas import ActivityCreate, ActivityOut, SaveActivityResult, ToggleLikeIn, UserStatsOut
+from app.splits import compute_splits
 from app.user_stats import user_stats
 from app.schemas_shoe import ActivityShoeInput
 from app.services.shoes import owned_shoe
@@ -46,7 +47,7 @@ def save_activity(
     # perdeu na rede) devolve a corrida ja salva em vez de duplicar XP e km.
     existing = _activity_by_client_id(db, payload.user_id, payload.client_id)
     if existing is not None:
-        return SaveActivityResult(id=existing.id, xp_update_failed=False)
+        return _result(db, existing, xp_update_failed=False)
 
     # Velocidade e rota ja foram checadas no schema (activity_rules); aqui
     # fica o que depende do banco: ninguem corre mais de 24h em 24h. A janela
@@ -109,6 +110,7 @@ def save_activity(
         heart_rate_max_bpm=payload.heart_rate_max_bpm,
         is_simulated=payload.is_simulated,
         client_id=payload.client_id,
+        elevation_gain_m=payload.elevation_gain_m,
         # Comeca em 0: se o passo de creditar falhar, nada foi creditado e o
         # estorno tambem nao tira nada.
         coins_credited=0,
@@ -126,7 +128,7 @@ def save_activity(
         db.rollback()
         existing = _activity_by_client_id(db, payload.user_id, payload.client_id)
         if existing is not None:
-            return SaveActivityResult(id=existing.id, xp_update_failed=False)
+            return _result(db, existing, xp_update_failed=False)
         print("ERRO AO SALVAR ATIVIDADE:")
         print(traceback.format_exc(), flush=True)
         raise HTTPException(status_code=500, detail="Erro ao salvar atividade.") from exc
@@ -155,7 +157,22 @@ def save_activity(
     except Exception:
         db.rollback()
 
-    return SaveActivityResult(id=activity.id, xp_update_failed=xp_update_failed)
+    return _result(db, activity, xp_update_failed=xp_update_failed)
+
+
+def _result(db: Session, activity: Activity, *, xp_update_failed: bool) -> SaveActivityResult:
+    """Resposta do POST, com o que a corrida rendeu. Se o XP nao foi aplicado,
+    nao promete XP nem total: a tela de conclusao mostra so os numeros."""
+    if xp_update_failed:
+        return SaveActivityResult(id=activity.id, xp_update_failed=True)
+    user = db.get(User, activity.user_id)
+    return SaveActivityResult(
+        id=activity.id,
+        xp_update_failed=False,
+        xp_gained=activity.xp_gained or 0,
+        coins_credited=activity.coins_credited or 0,
+        total_xp=user.total_xp if user else None,
+    )
 
 
 # Nome padrao dado por pet, tenis, treinador e agenda quando o perfil nasce
@@ -322,6 +339,24 @@ def get_feed(
     if before_id is not None:
         q = q.filter(Activity.id < before_id)
     return _for_viewer(q.limit(page_size(limit)).all(), current_user.uid)
+
+
+@router.get("/{activity_id}/splits", dependencies=[Depends(rate_limit("activities:splits", 60, 60))])
+def get_splits(
+    activity_id: int,
+    db: Session = Depends(get_db),
+    current_user: FirebaseUser = Depends(get_current_user),
+):
+    """Parciais por km da propria corrida, para o adesivo de compartilhar.
+    Rota separada para o feed nao carregar ate 5.000 amostras por corrida."""
+    row = (
+        db.query(Activity.performance_samples)
+        .filter(Activity.id == activity_id, Activity.user_id == current_user.uid)
+        .first()
+    )
+    if row is None:
+        raise HTTPException(status_code=404, detail="Corrida não encontrada para este usuário.")
+    return compute_splits(row[0])
 
 
 @router.put("/{activity_id}/shoe", response_model=ActivityOut, dependencies=[Depends(rate_limit("activities:shoe", 60, 60))])

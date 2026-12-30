@@ -10,8 +10,8 @@ import time
 import requests
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from jose import jwt
-from jose.exceptions import JOSEError
+import jwt
+from jwt.algorithms import RSAAlgorithm
 
 from app.config import settings
 
@@ -84,9 +84,11 @@ def decode_firebase_token(token: str) -> FirebaseUser:
     try:
         header = jwt.get_unverified_header(token)
         kid = header.get("kid")
-        key = _get_jwks(kid).get(kid)
-        if key is None:
+        jwk = _get_jwks(kid).get(kid)
+        if jwk is None:
             raise invalid
+        # PyJWT pede a chave ja convertida, nao o JWK cru do Google.
+        key = RSAAlgorithm.from_jwk(jwk)
         payload = jwt.decode(
             token,
             key,
@@ -94,9 +96,9 @@ def decode_firebase_token(token: str) -> FirebaseUser:
             audience=settings.firebase_project_id,
             issuer=GOOGLE_ISSUER,
         )
-    # JOSEError cobre JWTError e JWKError: antes um kid desconhecido lancava
-    # JWKError, que escapava e virava 500 em vez de 401.
-    except JOSEError as exc:
+    # PyJWTError cobre token invalido, expirado e chave que nao converte
+    # (InvalidKeyError): tudo vira 401, nunca 500.
+    except jwt.PyJWTError as exc:
         raise invalid from exc
 
     if not payload.get("sub"):

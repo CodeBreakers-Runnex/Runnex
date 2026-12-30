@@ -91,6 +91,8 @@ class ActivityCreate(BaseModel):
     heart_rate_samples: list[HeartRatePoint] | None = Field(default=None, validation_alias="heartRateSamples", max_length=90000)
     heart_rate_max_bpm: int | None = Field(default=None, validation_alias="heartRateMaxBpm", ge=100, le=250)
     is_simulated: bool = Field(default=False, validation_alias="isSimulated")
+    # Estimado no celular; o teto cobre com folga ultramaratonas de montanha.
+    elevation_gain_m: int | None = Field(default=None, validation_alias="elevationGainM", ge=0, le=20_000)
     # Fila offline: id gerado no celular (reenvio não duplica) e hora em que a
     # corrida terminou (ela pode subir horas depois).
     client_id: str | None = Field(default=None, validation_alias="clientId", min_length=8, max_length=64, pattern=r"^[A-Za-z0-9-]+$")
@@ -140,6 +142,7 @@ class ActivityOut(BaseModel):
     likes: list[str]
     route: list[dict] | None
     xp_gained: int | None = Field(serialization_alias="xpGained")
+    elevation_gain_m: int | None = Field(default=None, serialization_alias="elevationGainM")
     created_at: datetime = Field(serialization_alias="timestamp")
     shoe_id: str | None = Field(default=None, serialization_alias="shoeId")
 
@@ -175,6 +178,11 @@ class UserStatsOut(BaseModel):
 class SaveActivityResult(BaseModel):
     id: str
     xp_update_failed: bool = Field(serialization_alias="xpUpdateFailed")
+    # Para a tela de conclusao: o que a corrida rendeu e o XP total depois
+    # dela (o app tira o nivel anterior de total_xp - xp_gained).
+    xp_gained: int = Field(0, serialization_alias="xpGained")
+    coins_credited: int = Field(0, serialization_alias="coinsCredited")
+    total_xp: int | None = Field(None, serialization_alias="totalXp")
 
     @field_validator("id", mode="before")
     @classmethod

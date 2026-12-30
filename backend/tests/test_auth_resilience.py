@@ -11,7 +11,10 @@ import requests
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi import HTTPException
-from jose import jwk, jwt
+import json
+
+import jwt
+from jwt.algorithms import RSAAlgorithm
 
 from app import auth
 from app.config import settings
@@ -21,7 +24,7 @@ def _keypair(kid: str):
     private = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     private_pem = private.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()).decode()
     public_pem = private.public_key().public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo).decode()
-    return private_pem, {**jwk.construct(public_pem, "RS256").to_dict(), "kid": kid}
+    return private_pem, {**json.loads(RSAAlgorithm.to_jwk(private.public_key())), "kid": kid}
 
 
 def _token(private_pem: str, kid: str, **overrides) -> str:
@@ -109,7 +112,7 @@ def test_token_without_subject_is_401(monkeypatch):
     private, public = _keypair("k1")
     monkeypatch.setattr(auth.requests, "get", lambda *a, **k: FakeResponse([public]))
     token = _token(private, "k1")
-    claims = jwt.get_unverified_claims(token)
+    claims = jwt.decode(token, options={"verify_signature": False})
     claims.pop("sub")
     without_sub = jwt.encode(claims, private, algorithm="RS256", headers={"kid": "k1"})
     with pytest.raises(HTTPException) as exc:

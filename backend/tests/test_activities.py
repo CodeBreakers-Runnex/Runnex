@@ -191,3 +191,33 @@ def test_run_records_what_it_credited(client, make_user, db):
     with_pet = client.post("/activities", json=run_payload("ana", km=6.0, seconds=2160)).json()["id"]
     assert db.get(Activity, int(without_pet)).coins_credited == 0
     assert db.get(Activity, int(with_pet)).coins_credited == 6
+
+
+def test_save_run_returns_what_the_run_earned(client, make_user):
+    # Tela de conclusao: XP, RunCoins e o XP total depois da corrida.
+    make_user("ana")
+    client.post("/users/ana/pet/choose", json={"species": "guepardo", "name": "Flash"})
+
+    first = client.post("/activities", json=run_payload("ana", km=5.0, seconds=1499)).json()
+    assert (first["xpGained"], first["coinsCredited"], first["totalXp"]) == (600, 5, 600)
+
+    second = client.post("/activities", json=run_payload("ana", km=2.0, seconds=900)).json()
+    assert (second["xpGained"], second["coinsCredited"], second["totalXp"]) == (200, 2, 800)
+
+
+def test_run_without_pet_earns_no_coins_in_the_result(client, login):
+    login("ana")
+    result = client.post("/activities", json=run_payload("ana", km=3.0, seconds=1200)).json()
+    assert result["xpGained"] == 300
+    assert result["coinsCredited"] == 0
+
+
+def test_resent_run_returns_the_same_earnings(client, make_user):
+    # Fila offline: reenviar o mesmo clientId nao soma de novo e devolve o mesmo resultado.
+    make_user("ana")
+    payload = run_payload("ana", km=4.0, seconds=1800, clientId="conclusao-0001")
+    first = client.post("/activities", json=payload).json()
+    again = client.post("/activities", json=payload).json()
+    assert again["id"] == first["id"]
+    assert again["xpGained"] == first["xpGained"] == 400
+    assert again["totalXp"] == first["totalXp"]
