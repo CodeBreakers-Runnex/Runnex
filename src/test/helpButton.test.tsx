@@ -3,6 +3,8 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ user: { uid: "ana", displayName: "Ana" } }) }));
+// O Coach importa o apiClient, que abriria o Firebase de verdade (a CI não tem as chaves).
+vi.mock("@/config/firebase", () => ({ auth: { currentUser: null }, db: {} }));
 vi.mock("@/services/chatbotApi", () => ({ sendChatbotMessage: vi.fn() }));
 
 import HelpButton from "@/components/help/HelpButton";
