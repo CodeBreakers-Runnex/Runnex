@@ -98,7 +98,10 @@ def test_saudacao_junto_da_pergunta_responde_a_pergunta():
 def test_resposta_ensinada_pelo_usuario_continua_ganhando():
     estado = EstadoConversa()
     perguntar("aprender: o que comer depois da corrida | banana com aveia", estado=estado)
-    assert perguntar("o que comer depois da corrida", estado=estado).texto == "banana com aveia"
+    texto = perguntar("o que comer depois da corrida", estado=estado).texto
+    # A resposta ensinada ganha, mas pergunta de nutrição leva o aviso junto.
+    assert texto.startswith("banana com aveia")
+    assert AVISO in texto
 
 
 @pytest.mark.parametrize(
