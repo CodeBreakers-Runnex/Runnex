@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   availableStickerStyles,
   formatStickerDistance,
@@ -8,6 +8,7 @@ import {
   projectRoute,
   type StickerData,
 } from "@/lib/runSticker";
+import { formatPace } from "@/services/activitiesApi";
 import { stickerFileName } from "@/services/shareSticker";
 
 const route = [
@@ -18,6 +19,9 @@ const route = [
 ];
 
 const base: StickerData = { distanceKm: 5.123, durationSeconds: 1620, pace: "5:16" };
+
+// O activitiesApi importa o Firebase, que a CI não tem como iniciar.
+vi.mock("@/config/firebase", () => ({ auth: { currentUser: null }, db: {} }));
 
 describe("formatação do adesivo", () => {
   it("distância com vírgula e duas casas, em km ou milhas", () => {
@@ -39,6 +43,11 @@ describe("formatação do adesivo", () => {
     expect(parseClock("5:17/km")).toBe(317);
     expect(parseClock("--")).toBeNull();
     expect(parseClock(undefined)).toBeNull();
+  });
+
+  it("lê o ritmo no formato que o app grava", () => {
+    expect(formatStickerPace(formatPace(1620, 5.12))).toEqual({ value: "5:16", unit: "/km" });
+    expect(formatStickerPace("0'00\"")).toEqual({ value: "--:--", unit: "/km" });
   });
 
   it("ritmo: km mantém, milha converte, inválido vira --:--", () => {

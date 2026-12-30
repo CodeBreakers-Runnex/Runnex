@@ -17,7 +17,7 @@ export interface StickerPoint {
 export interface StickerData {
   distanceKm: number;
   durationSeconds: number;
-  /** Ritmo médio por km, no formato "5:17". */
+  /** Ritmo médio por km, como o app grava: 5'17". */
   pace: string;
   route?: StickerPoint[] | null;
   date?: Date | null;
@@ -53,9 +53,9 @@ export function formatStickerDuration(totalSeconds: number) {
   return `${seconds}s`;
 }
 
-/** Aceita "mm:ss", "hh:mm:ss" e "mm:ss/km"; devolve segundos ou null. */
+/** Aceita o ritmo do app (5'16"), "mm:ss", "hh:mm:ss" e "mm:ss/km"; devolve segundos ou null. */
 export function parseClock(text: string | null | undefined): number | null {
-  const match = /^(?:(\d+):)?(\d{1,3}):(\d{2})/.exec((text ?? "").trim());
+  const match = /^(?:(\d+):)?(\d{1,3})[:'](\d{2})/.exec((text ?? "").trim());
   if (!match) return null;
   const [, hours, minutes, seconds] = match;
   return Number(hours ?? 0) * 3600 + Number(minutes) * 60 + Number(seconds);
