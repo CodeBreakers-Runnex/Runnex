@@ -16,6 +16,7 @@ from app.rate_limit import rate_limit
 from app.route_privacy import trim_route_edges
 from app.performance import performance_summary
 from app.schemas import ActivityCreate, ActivityOut, SaveActivityResult, ToggleLikeIn, UserStatsOut
+from app.splits import compute_splits
 from app.user_stats import user_stats
 from app.schemas_shoe import ActivityShoeInput
 from app.services.shoes import owned_shoe
@@ -322,6 +323,24 @@ def get_feed(
     if before_id is not None:
         q = q.filter(Activity.id < before_id)
     return _for_viewer(q.limit(page_size(limit)).all(), current_user.uid)
+
+
+@router.get("/{activity_id}/splits", dependencies=[Depends(rate_limit("activities:splits", 60, 60))])
+def get_splits(
+    activity_id: int,
+    db: Session = Depends(get_db),
+    current_user: FirebaseUser = Depends(get_current_user),
+):
+    """Parciais por km da propria corrida, para o adesivo de compartilhar.
+    Rota separada para o feed nao carregar ate 5.000 amostras por corrida."""
+    row = (
+        db.query(Activity.performance_samples)
+        .filter(Activity.id == activity_id, Activity.user_id == current_user.uid)
+        .first()
+    )
+    if row is None:
+        raise HTTPException(status_code=404, detail="Corrida não encontrada para este usuário.")
+    return compute_splits(row[0])
 
 
 @router.put("/{activity_id}/shoe", response_model=ActivityOut, dependencies=[Depends(rate_limit("activities:shoe", 60, 60))])

@@ -6,6 +6,7 @@ import {
   formatStickerPace,
   parseClock,
   projectRoute,
+  stickerSplits,
   type StickerData,
 } from "@/lib/runSticker";
 import { formatPace } from "@/services/activitiesApi";
@@ -103,17 +104,33 @@ describe("projeção do trajeto", () => {
 
 describe("estilos disponíveis", () => {
   it("sem trajeto nem data: só empilhado e distância", () => {
-    expect(availableStickerStyles(base).map((s) => s.id)).toEqual(["empilhado", "distancia"]);
+    expect(availableStickerStyles(base).map((s) => s.id)).toEqual(["empilhado", "distancia", "baloes", "tabela", "lateral", "icone", "cidade"]);
   });
 
   it("com trajeto liberam trajeto e linha; com data libera hora", () => {
     const ids = availableStickerStyles({ ...base, route, date: new Date(2026, 8, 1, 18, 9) }).map((s) => s.id);
-    expect(ids).toEqual(["empilhado", "trajeto", "linha", "hora", "distancia"]);
+    expect(ids).toEqual(["empilhado", "trajeto", "linha", "hora", "distancia", "etiqueta", "baloes", "tabela", "lateral", "icone", "cidade"]);
   });
 
   it("data inválida não libera o estilo hora", () => {
     const ids = availableStickerStyles({ ...base, date: new Date("x") }).map((s) => s.id);
     expect(ids).not.toContain("hora");
+  });
+});
+
+describe("parciais no adesivo", () => {
+  const full = (n: number) => Array.from({ length: n }, (_, i) => ({ km: i + 1, distanceKm: 1, seconds: 300, complete: true }));
+
+  it("só km completos liberam o estilo", () => {
+    expect(stickerSplits({ ...base, splits: [{ km: 1, distanceKm: 0.6, seconds: 200, complete: false }] })).toEqual([]);
+    expect(availableStickerStyles({ ...base, splits: full(2) }).map((s) => s.id)).toContain("parciais");
+  });
+
+  it("maratona agrupa os km para caber", () => {
+    const rows = stickerSplits({ ...base, splits: full(42) });
+    expect(rows).toHaveLength(11);
+    expect(rows[0]).toMatchObject({ label: "1-4", pace: "5:00" });
+    expect(rows[10].label).toBe("41-42");
   });
 });
 

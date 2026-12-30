@@ -9,6 +9,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle state) {
         registerPlugin(SleepHealthConnectPlugin.class);
         registerPlugin(RunnexHealthConnectPlugin.class);
+        registerPlugin(StickerMediaPlugin.class);
         super.onCreate(state);
     }
 

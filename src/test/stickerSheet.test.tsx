@@ -33,7 +33,29 @@ describe("StickerSheet", () => {
     fireEvent.click(screen.getByRole("button", { name: "Trajeto" }));
     fireEvent.click(screen.getByRole("button", { name: "Compartilhar" }));
     await waitFor(() => expect(mocks.share).toHaveBeenCalledTimes(1));
-    expect(mocks.render).toHaveBeenCalledWith(data, "trajeto");
+    expect(mocks.render).toHaveBeenCalledWith(expect.objectContaining(data), "trajeto");
+  });
+
+  it("parciais aparecem depois de carregar; falha não derruba os outros estilos", async () => {
+    const splits = [{ km: 1, distanceKm: 1, seconds: 300, complete: true }];
+    const { unmount } = render(<StickerSheet open onClose={() => {}} data={data} loadSplits={() => Promise.resolve(splits)} />);
+    expect(await screen.findByRole("button", { name: "Parciais" })).toBeInTheDocument();
+    unmount();
+    render(<StickerSheet open onClose={() => {}} data={data} loadSplits={() => Promise.reject(new Error("offline"))} />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Empilhado" })).toBeInTheDocument());
+    expect(screen.queryByRole("button", { name: "Parciais" })).toBeNull();
+  });
+
+  it("cidade: exige o texto e lembra o que foi digitado", async () => {
+    localStorage.clear();
+    render(<StickerSheet open onClose={() => {}} data={data} />);
+    fireEvent.click(screen.getByRole("button", { name: "Cidade" }));
+    fireEvent.click(screen.getByRole("button", { name: "Compartilhar" }));
+    expect(mocks.render).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText("Cidade"), { target: { value: "Campinas" } });
+    fireEvent.click(screen.getByRole("button", { name: "Compartilhar" }));
+    await waitFor(() => expect(mocks.render).toHaveBeenCalledWith(expect.objectContaining({ city: "Campinas" }), "cidade"));
+    expect(localStorage.getItem("runnex-sticker-city")).toBe("Campinas");
   });
 
   it("fecha com Esc", () => {

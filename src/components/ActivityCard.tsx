@@ -4,6 +4,7 @@ import { Heart, Share2 } from "lucide-react";
 import { RouteSVGPreview } from "./RouteSVGPreview";
 import { getActivityBadge, formatCardDate, shareActivity, toDateSafe } from "@/lib/feed-utils";
 import StickerSheet from "@/components/share/StickerSheet";
+import { getActivitySplits } from "@/services/activitiesApi";
 import { getStoredSettings } from "@/lib/settings";
 import type { StickerData } from "@/lib/runSticker";
 import SafeAvatar from "@/components/SafeAvatar";
@@ -30,8 +31,9 @@ const ActivityCard = ({ item, userUid, idx, onLike }: ActivityCardProps) => {
       route: item.route,
       date: toDateSafe(item.timestamp) ?? (item.createdAtMs ? new Date(item.createdAtMs) : null),
       unit: getStoredSettings().units,
+      elevationGainM: item.elevationGainM,
     }),
-    [item.distance, item.durationSeconds, item.pace, item.route, item.timestamp, item.createdAtMs],
+    [item.distance, item.durationSeconds, item.pace, item.route, item.timestamp, item.createdAtMs, item.elevationGainM],
   );
 
   return (
@@ -127,7 +129,7 @@ const ActivityCard = ({ item, userUid, idx, onLike }: ActivityCardProps) => {
           <Share2 size={15} className="text-muted-foreground group-hover:text-purple-400 transition-colors" />
         </button>
       </div>
-      <StickerSheet open={stickerOpen} onClose={() => setStickerOpen(false)} data={stickerData} onShareText={() => shareActivity(item)} />
+      <StickerSheet open={stickerOpen} onClose={() => setStickerOpen(false)} data={stickerData} loadSplits={userUid === item.userId ? () => getActivitySplits(item.id) : undefined} onShareText={() => shareActivity(item)} />
     </motion.div>
   );
 };

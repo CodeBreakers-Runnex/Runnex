@@ -1,9 +1,9 @@
-// Folha "Compartilhar corrida": escolhe o estilo do adesivo (PNG transparente)
-// e envia, baixa ou copia a imagem.
+// Folha "Compartilhar corrida": galeria com os estilos de adesivo (PNG
+// transparente) e os botões para enviar, salvar ou copiar a imagem.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { Copy, Download, Share2, X } from "lucide-react";
+import { Check, Copy, Download, Share2, X } from "lucide-react";
 import { toast } from "sonner";
 import { GLASS_CARD_CLASS } from "@/components/GlassCard";
 import { useBackHandler } from "@/hooks/useBackHandler";
@@ -19,33 +19,73 @@ import {
 } from "@/lib/runSticker";
 import {
   canCopySticker,
-  canDownloadSticker,
   copyStickerBlob,
-  downloadStickerBlob,
+  saveStickerBlob,
   shareStickerBlob,
   stickerFileName,
 } from "@/services/shareSticker";
+import type { RunSplit } from "@/lib/runSplits";
 import { cn } from "@/lib/utils";
 
-const PREVIEW_WIDTH = 540;
+const PREVIEW_WIDTH = 360;
+const CITY_KEY = "runnex-sticker-city";
 const CHECKERBOARD = "repeating-conic-gradient(#3a3a40 0% 25%, #28282c 0% 50%) 0 0 / 24px 24px";
 
 interface StickerSheetProps {
   open: boolean;
   onClose: () => void;
   data: StickerData;
+  /** Busca as parciais ao abrir; sem elas, o estilo Parciais não aparece. */
+  loadSplits?: () => Promise<RunSplit[]>;
   /** Atalho para o compartilhar só texto que já existia. */
   onShareText?: () => void;
 }
 
 type Busy = "share" | "download" | "copy" | null;
 
-export default function StickerSheet({ open, onClose, data, onShareText }: StickerSheetProps) {
+const readCity = () => {
+  try {
+    return localStorage.getItem(CITY_KEY) ?? "";
+  } catch {
+    return "";
+  }
+};
+
+function StickerThumb({ data, style }: { data: StickerData; style: StickerStyleId }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    let alive = true;
+    const ctx = ref.current?.getContext("2d");
+    if (!ctx) return undefined;
+    void ensureStickerFonts().then(() => {
+      if (alive) drawSticker(ctx, data, style, PREVIEW_WIDTH / STICKER_WIDTH);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [data, style]);
+  return (
+    <canvas
+      ref={ref}
+      width={PREVIEW_WIDTH}
+      height={Math.round((PREVIEW_WIDTH * STICKER_HEIGHT) / STICKER_WIDTH)}
+      aria-hidden="true"
+      className="block aspect-[9/16] w-full"
+      style={{ background: CHECKERBOARD }}
+    />
+  );
+}
+
+export default function StickerSheet({ open, onClose, data, loadSplits, onShareText }: StickerSheetProps) {
   const reduceMotion = useReducedMotion();
-  const styles = useMemo(() => availableStickerStyles(data), [data]);
+  const [city, setCity] = useState(readCity);
+  const [splits, setSplits] = useState<RunSplit[] | null>(null);
+  const stickerData = useMemo<StickerData>(() => ({ ...data, city, splits: data.splits ?? splits }), [data, city, splits]);
+  const styles = useMemo(() => availableStickerStyles(stickerData), [stickerData]);
   const [chosen, setChosen] = useState<StickerStyleId>("empilhado");
   const [busy, setBusy] = useState<Busy>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const loadSplitsRef = useRef(loadSplits);
+  loadSplitsRef.current = loadSplits;
   // Se o estilo escolhido deixou de existir (ex.: corrida sem trajeto), cai no primeiro.
   const style = styles.some((item) => item.id === chosen) ? chosen : styles[0].id;
 
@@ -61,26 +101,36 @@ export default function StickerSheet({ open, onClose, data, onShareText }: Stick
   }, [open, onClose]);
 
   useEffect(() => {
-    if (!open) return undefined;
+    if (!open || splits || !loadSplitsRef.current) return undefined;
     let alive = true;
-    const ctx = canvasRef.current?.getContext("2d");
-    if (!ctx) return undefined;
-    void ensureStickerFonts().then(() => {
-      if (alive) drawSticker(ctx, data, style, PREVIEW_WIDTH / STICKER_WIDTH);
-    });
+    // Falhou (sem internet, servidor antigo): os outros estilos continuam.
+    loadSplitsRef.current().then((list) => { if (alive) setSplits(list); }).catch(() => undefined);
     return () => {
       alive = false;
     };
-  }, [open, data, style]);
+  }, [open, splits]);
+
+  const changeCity = (value: string) => {
+    setCity(value);
+    try {
+      localStorage.setItem(CITY_KEY, value);
+    } catch {
+      // Sem armazenamento, só não lembra na próxima vez.
+    }
+  };
 
   const makeBlob = async () => {
-    const blob = await renderStickerBlob(data, style);
+    const blob = await renderStickerBlob(stickerData, style);
     if (!blob) toast.error("Não foi possível gerar o adesivo neste aparelho.");
     return blob;
   };
 
   const run = async (kind: Exclude<Busy, null>, action: (blob: Blob) => Promise<void> | void) => {
     if (busy) return;
+    if (style === "cidade" && !city.trim()) {
+      toast.info("Digite a cidade para usar este adesivo.");
+      return;
+    }
     setBusy(kind);
     try {
       const blob = await makeBlob();
@@ -98,15 +148,15 @@ export default function StickerSheet({ open, onClose, data, onShareText }: Stick
     });
 
   const download = () =>
-    run("download", (blob) => {
-      downloadStickerBlob(blob, stickerFileName());
-      toast.success("Adesivo baixado.");
+    run("download", async (blob) => {
+      if (await saveStickerBlob(blob, stickerFileName())) toast.success("Adesivo salvo.");
+      else toast.error("Não foi possível salvar aqui. Use Compartilhar.");
     });
 
   const copy = () =>
     run("copy", async (blob) => {
       if (await copyStickerBlob(blob)) toast.success("Adesivo copiado.");
-      else toast.error("Não foi possível copiar a imagem neste navegador.");
+      else toast.error("Não foi possível copiar a imagem. Use Compartilhar.");
     });
 
   const fade = { duration: reduceMotion ? 0 : 0.2 };
@@ -133,7 +183,7 @@ export default function StickerSheet({ open, onClose, data, onShareText }: Stick
             animate={{ y: 0, scale: 1 }}
             exit={reduceMotion ? undefined : { y: 28, scale: 0.97 }}
             transition={fade}
-            className={cn(GLASS_CARD_CLASS, "relative max-h-[92vh] w-full max-w-md overflow-y-auto p-5")}
+            className={cn(GLASS_CARD_CLASS, "relative flex max-h-[92vh] w-full max-w-md flex-col p-5")}
           >
             <div className="mb-4 flex items-center justify-between">
               <div>
@@ -151,19 +201,7 @@ export default function StickerSheet({ open, onClose, data, onShareText }: Stick
               </button>
             </div>
 
-            <div className="flex justify-center">
-              <canvas
-                ref={canvasRef}
-                width={PREVIEW_WIDTH}
-                height={Math.round((PREVIEW_WIDTH * STICKER_HEIGHT) / STICKER_WIDTH)}
-                role="img"
-                aria-label={`Prévia do adesivo no estilo ${styles.find((item) => item.id === style)?.label}`}
-                className="aspect-[9/16] max-h-[42vh] rounded-2xl border border-border"
-                style={{ background: CHECKERBOARD }}
-              />
-            </div>
-
-            <div role="group" aria-label="Estilo do adesivo" className="mt-4 flex flex-wrap justify-center gap-2">
+            <div role="group" aria-label="Estilo do adesivo" className="-mx-1 grid min-h-0 flex-1 auto-rows-max grid-cols-2 gap-3 overflow-y-auto px-1 py-1">
               {styles.map((item) => (
                 <button
                   key={item.id}
@@ -171,14 +209,32 @@ export default function StickerSheet({ open, onClose, data, onShareText }: Stick
                   onClick={() => setChosen(item.id)}
                   aria-pressed={item.id === style}
                   className={cn(
-                    "rounded-full border px-4 py-2 text-xs font-black transition-colors",
-                    item.id === style ? "border-purple-500 bg-purple-600 text-white" : "border-border bg-card text-muted-foreground",
+                    "relative overflow-hidden rounded-2xl border-2 pb-2 transition-colors",
+                    item.id === style ? "border-purple-500 bg-purple-600/20" : "border-border bg-card",
                   )}
                 >
-                  {item.label}
+                  <StickerThumb data={stickerData} style={item.id} />
+                  <span className="mt-2 block text-sm font-bold">{item.label}</span>
+                  {item.id === style && (
+                    <Check size={18} aria-hidden="true" className="absolute right-2 top-2 rounded-full bg-purple-600 p-0.5 text-white" />
+                  )}
                 </button>
               ))}
             </div>
+
+            {style === "cidade" && (
+              <label className="mt-3 block text-sm font-bold">
+                Cidade
+                <input
+                  value={city}
+                  onChange={(event) => changeCity(event.target.value)}
+                  maxLength={40}
+                  placeholder="Onde você correu?"
+                  autoComplete="off"
+                  className="mt-1 h-12 w-full rounded-xl border border-border bg-card px-4 text-base font-normal"
+                />
+              </label>
+            )}
 
             <div className="mt-5 flex gap-2">
               <button
@@ -189,17 +245,15 @@ export default function StickerSheet({ open, onClose, data, onShareText }: Stick
               >
                 <Share2 size={16} /> {busy === "share" ? "Gerando..." : "Compartilhar"}
               </button>
-              {canDownloadSticker() && (
-                <button
-                  type="button"
-                  onClick={download}
-                  disabled={busy !== null}
-                  aria-label="Baixar adesivo"
-                  className="bg-card border border-border flex h-12 w-12 items-center justify-center rounded-xl text-foreground disabled:opacity-60"
-                >
-                  <Download size={18} />
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={download}
+                disabled={busy !== null}
+                aria-label="Salvar adesivo"
+                className="bg-card border border-border flex h-12 w-12 items-center justify-center rounded-xl text-foreground disabled:opacity-60"
+              >
+                <Download size={18} />
+              </button>
               {canCopySticker() && (
                 <button
                   type="button"

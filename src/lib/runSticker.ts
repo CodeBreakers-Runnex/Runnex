@@ -5,9 +5,12 @@
 // navegador/WebView.
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
+import { splitPace, type RunSplit } from "@/lib/runSplits";
 import type { DistanceUnit } from "@/lib/settings";
 
-export type StickerStyleId = "empilhado" | "trajeto" | "linha" | "hora" | "distancia";
+export type StickerStyleId =
+  | "empilhado" | "trajeto" | "linha" | "hora" | "distancia"
+  | "etiqueta" | "baloes" | "tabela" | "lateral" | "icone" | "cidade" | "parciais";
 
 export interface StickerPoint {
   lat: number;
@@ -22,6 +25,11 @@ export interface StickerData {
   route?: StickerPoint[] | null;
   date?: Date | null;
   unit?: DistanceUnit;
+  /** Digitada pela pessoa: a corrida não guarda onde aconteceu. */
+  city?: string;
+  splits?: RunSplit[] | null;
+  /** Ganho de elevação em metros, quando a corrida tem. */
+  elevationGainM?: number | null;
 }
 
 export interface StickerStyleOption {
@@ -113,6 +121,32 @@ export function projectRoute(points: StickerPoint[] | null | undefined, width: n
   return kept;
 }
 
+// ─── Parciais ────────────────────────────────────────────────────────────────
+
+const MAX_SPLIT_ROWS = 12;
+
+/**
+ * Km completos para o gráfico. Acima de 12, agrupa km seguidos para caber:
+ * uma maratona vira blocos de 4 km. As parciais são sempre por km.
+ */
+export function stickerSplits(data: StickerData) {
+  const full = (data.splits ?? []).filter((split) => split.complete);
+  const size = Math.max(1, Math.ceil(full.length / MAX_SPLIT_ROWS));
+  const rows: { label: string; pace: string; secondsPerKm: number }[] = [];
+  for (let i = 0; i < full.length; i += size) {
+    const group = full.slice(i, i + size);
+    const seconds = group.reduce((sum, split) => sum + split.seconds, 0);
+    const first = group[0].km;
+    const last = group[group.length - 1].km;
+    rows.push({
+      label: first === last ? `${first}` : `${first}-${last}`,
+      pace: splitPace({ km: first, distanceKm: group.length, seconds, complete: true }),
+      secondsPerKm: seconds / group.length,
+    });
+  }
+  return rows;
+}
+
 // ─── Estilos disponíveis ─────────────────────────────────────────────────────
 
 export function availableStickerStyles(data: StickerData): StickerStyleOption[] {
@@ -122,6 +156,15 @@ export function availableStickerStyles(data: StickerData): StickerStyleOption[] 
   if (hasRoute) styles.push({ id: "trajeto", label: "Trajeto" }, { id: "linha", label: "Linha" });
   if (hasDate) styles.push({ id: "hora", label: "Hora" });
   styles.push({ id: "distancia", label: "Distância" });
+  if (hasDate) styles.push({ id: "etiqueta", label: "Etiqueta" });
+  styles.push(
+    { id: "baloes", label: "Balões" },
+    { id: "tabela", label: "Tabela" },
+    { id: "lateral", label: "Lateral" },
+    { id: "icone", label: "Pegadas" },
+  );
+  if (stickerSplits(data).length > 0) styles.push({ id: "parciais", label: "Parciais" });
+  styles.push({ id: "cidade", label: "Cidade" });
   return styles;
 }
 
@@ -224,6 +267,182 @@ function statsOf(data: StickerData) {
   };
 }
 
+/** Lista usada nos estilos que mostram tudo: tabela, balões e lateral. */
+function allStats(data: StickerData) {
+  const { distance, pace, time } = statsOf(data);
+  const list = [
+    { label: "Distância", value: `${distance.value} ${distance.unit}` },
+    { label: "Ritmo", value: `${pace.value} ${pace.unit}` },
+    { label: "Tempo", value: time },
+  ];
+  if (data.elevationGainM != null) list.push({ label: "Elevação", value: `${Math.round(data.elevationGainM)} m` });
+  return list;
+}
+
+function outline(ctx: Ctx, width: number, trace: () => void) {
+  ctx.save();
+  ctx.strokeStyle = WHITE;
+  ctx.lineWidth = width;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  shade(ctx);
+  ctx.beginPath();
+  trace();
+  ctx.stroke();
+  ctx.restore();
+}
+
+function textWidth(ctx: Ctx, text: string, size: number, weight = 700) {
+  ctx.save();
+  setFont(ctx, size, weight);
+  const { width } = ctx.measureText(text);
+  ctx.restore();
+  return width;
+}
+
+/** Diminui a fonte até o texto caber na largura. */
+function fitSize(ctx: Ctx, text: string, size: number, maxWidth: number) {
+  const width = textWidth(ctx, text, size);
+  return width > maxWidth ? (size * maxWidth) / width : size;
+}
+
+// Pegadas do Lucide (licença ISC), o mesmo ícone usado no app.
+const FOOTPRINTS = [
+  "M4 16v-2.38C4 11.5 2.97 10.5 3 8c.03-2.72 1.49-6 4.5-6C9.37 2 10 3.8 10 5.5c0 3.11-2 5.66-2 8.68V16a2 2 0 1 1-4 0Z",
+  "M20 20v-2.38c0-2.12 1.03-3.12 1-5.62-.03-2.72-1.49-6-4.5-6C14.63 6 14 7.8 14 9.5c0 3.11 2 5.66 2 8.68V20a2 2 0 1 0 4 0Z",
+  "M16 17h4",
+  "M4 13h4",
+];
+
+function drawFootprints(ctx: Ctx, cx: number, cy: number, size: number) {
+  ctx.save();
+  ctx.translate(cx - size / 2, cy - size / 2);
+  ctx.scale(size / 24, size / 24);
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = PURPLE;
+  ctx.lineWidth = 1.5;
+  shade(ctx);
+  FOOTPRINTS.forEach((path) => ctx.stroke(new Path2D(path)));
+  ctx.restore();
+}
+
+function drawTag(ctx: Ctx, date: Date, cx: number) {
+  const [left, right, top, bottom, teeth] = [cx - 260, cx + 260, 640, 1230, 10];
+  outline(ctx, 6, () => {
+    ctx.moveTo(left, bottom);
+    ctx.lineTo(left, top);
+    ctx.lineTo(right, top);
+    ctx.lineTo(right, bottom);
+    const step = (right - left) / (teeth * 2);
+    for (let i = 1; i <= teeth * 2; i += 1) ctx.lineTo(right - i * step, bottom + (i % 2 ? 26 : 0));
+  });
+  drawWordmark(ctx, cx, 740, 50);
+  drawFootprints(ctx, cx, 890, 190);
+  const weekday = formatStickerWeekday(date);
+  drawText(ctx, weekday, cx, 1090, fitSize(ctx, weekday, 72, 460));
+  drawText(ctx, format(date, "d 'de' MMMM", { locale: ptBR }), cx, 1165, 42, { weight: 600, color: SOFT_WHITE });
+}
+
+function drawChips(ctx: Ctx, data: StickerData, cx: number) {
+  const chips = allStats(data).map((stat) => `${stat.label} ${stat.value}`);
+  if (data.date) chips.unshift(format(data.date, "d MMM yyyy", { locale: ptBR }));
+  const [size, padX, height, gap, maxWidth] = [46, 36, 96, 20, 940];
+  const rows: { text: string; width: number }[][] = [[]];
+  for (const text of chips) {
+    const width = textWidth(ctx, text, size, 600) + padX * 2;
+    const row = rows[rows.length - 1];
+    const used = row.reduce((sum, chip) => sum + chip.width + gap, 0);
+    if (row.length && used + width > maxWidth) rows.push([{ text, width }]);
+    else row.push({ text, width });
+  }
+  const top = 960 - (rows.length * (height + gap)) / 2;
+  drawWordmark(ctx, cx, top - 50, 60);
+  rows.forEach((row, r) => {
+    const total = row.reduce((sum, chip) => sum + chip.width, 0) + gap * (row.length - 1);
+    let x = cx - total / 2;
+    const y = top + r * (height + gap);
+    for (const chip of row) {
+      const left = x;
+      outline(ctx, 5, () => ctx.roundRect(left, y, chip.width, height, height / 2));
+      drawText(ctx, chip.text, left + chip.width / 2, y + 64, size, { weight: 600 });
+      x += chip.width + gap;
+    }
+  });
+}
+
+function drawTable(ctx: Ctx, data: StickerData) {
+  const [left, right] = [90, STICKER_WIDTH - 90];
+  const stats = allStats(data);
+  let y = 1760 - stats.length * 88;
+  drawText(ctx, "RUNNE", left, y - 70, 62, { align: "left", tracking: 18 });
+  ctx.save();
+  setFont(ctx, 62, 700, 18);
+  const head = ctx.measureText("RUNNE").width;
+  ctx.restore();
+  drawText(ctx, "X", left + head, y - 70, 62, { align: "left", color: PURPLE });
+  for (const stat of stats) {
+    y += 88;
+    drawText(ctx, stat.label, left, y - 28, 50, { align: "left", weight: 600 });
+    drawText(ctx, stat.value, right, y - 28, 50, { align: "right" });
+    const from = left + textWidth(ctx, stat.label, 50, 600) + 20;
+    const to = right - textWidth(ctx, stat.value, 50) - 20;
+    ctx.save();
+    ctx.setLineDash([3, 14]);
+    outline(ctx, 4, () => { ctx.moveTo(from, y - 32); ctx.lineTo(to, y - 32); });
+    ctx.restore();
+  }
+}
+
+/** Texto em pé na borda direita, deixando a foto livre. */
+function drawSide(ctx: Ctx, data: StickerData) {
+  const text = allStats(data).map((stat) => stat.value).join("   ·   ");
+  ctx.save();
+  ctx.translate(STICKER_WIDTH - 80, STICKER_HEIGHT / 2);
+  ctx.rotate(-Math.PI / 2);
+  drawText(ctx, text, 0, 0, fitSize(ctx, text, 64, 1500));
+  drawWordmark(ctx, 0, -100, 46);
+  ctx.restore();
+}
+
+function drawCity(ctx: Ctx, city: string, cx: number) {
+  const name = city.trim() || "Sua cidade";
+  const size = fitSize(ctx, name, 150, 900);
+  outline(ctx, 12, () => {
+    ctx.moveTo(cx, 850);
+    ctx.bezierCurveTo(cx - 30, 800, cx - 85, 760, cx - 85, 695);
+    ctx.arc(cx, 695, 85, Math.PI, 0);
+    ctx.bezierCurveTo(cx + 85, 760, cx + 30, 800, cx, 850);
+    ctx.moveTo(cx + 28, 695);
+    ctx.arc(cx, 695, 28, 0, Math.PI * 2);
+  });
+  drawText(ctx, name, cx, 1020, size);
+  drawWordmark(ctx, cx, 1150, 56);
+}
+
+/** Barra mais comprida = km mais rápido. */
+function drawSplits(ctx: Ctx, data: StickerData, cx: number) {
+  const rows = stickerSplits(data);
+  const height = Math.min(96, 1000 / Math.max(rows.length, 1));
+  const top = 960 - (rows.length * height) / 2;
+  const fastest = Math.min(...rows.map((row) => row.secondsPerKm));
+  const size = Math.min(48, height * 0.58);
+  drawText(ctx, "Parciais por km", cx, top - 60, 58);
+  rows.forEach((row, i) => {
+    const middle = top + i * height + height / 2;
+    drawText(ctx, row.label, 200, middle + size * 0.35, size, { align: "right", weight: 600 });
+    drawText(ctx, row.pace, 900, middle + size * 0.35, size, { align: "left" });
+    ctx.save();
+    shade(ctx);
+    ctx.fillStyle = row.secondsPerKm === fastest ? WHITE : PURPLE;
+    ctx.beginPath();
+    ctx.roundRect(230, middle - height * 0.25, 640 * (fastest / row.secondsPerKm), height * 0.5, height * 0.25);
+    ctx.fill();
+    ctx.restore();
+  });
+  drawWordmark(ctx, cx, top + rows.length * height + 100, 56);
+}
+
 /** Desenha o adesivo num canvas de 1080x1920 (escalado por `scale`), sem fundo. */
 export function drawSticker(ctx: Ctx, data: StickerData, style: StickerStyleId, scale = 1) {
   ctx.save();
@@ -266,6 +485,26 @@ export function drawSticker(ctx: Ctx, data: StickerData, style: StickerStyleId, 
     drawText(ctx, formatStickerClock(date), cx, 955, 128);
     drawText(ctx, formatStickerWeekday(date), cx, 1100, 64, { weight: 600 });
     drawWordmark(ctx, cx, 1250, 56);
+  } else if (style === "etiqueta") {
+    drawTag(ctx, data.date ?? new Date(), cx);
+  } else if (style === "baloes") {
+    drawChips(ctx, data, cx);
+  } else if (style === "tabela") {
+    drawTable(ctx, data);
+  } else if (style === "lateral") {
+    drawSide(ctx, data);
+  } else if (style === "icone") {
+    drawFootprints(ctx, cx, 760, 620);
+    drawWordmark(ctx, cx, 1200, 60);
+    [
+      { label: "Distância", value: distance.value, unit: distance.unit },
+      { label: "Ritmo", value: pace.value, unit: pace.unit },
+      { label: "Tempo", value: time, unit: "" },
+    ].forEach((item, i) => drawStat(ctx, item.label, item.value, item.unit, 190 + i * 350, 1290, 34, 62));
+  } else if (style === "cidade") {
+    drawCity(ctx, data.city ?? "", cx);
+  } else if (style === "parciais") {
+    drawSplits(ctx, data, cx);
   } else {
     drawText(ctx, "DISTÂNCIA", cx, 800, 48, { weight: 600, color: SOFT_WHITE, tracking: 10 });
     drawValue(ctx, distance.value, distance.unit, cx, 1010, 230, 120);
