@@ -1,10 +1,10 @@
 import { useRunSamples } from "@/hooks/useRunSamples";
 import HeartRateControls from "@/components/performance/HeartRateControls";
 import { features } from "@/config/features";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Maximize2 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { saveActivity } from "@/services/database";
 import { toast } from "sonner";
@@ -33,6 +33,8 @@ import {
 import ShoePicker from "@/pages/app/run/ShoePicker";
 import RunMap from "@/components/run/RunMap";
 import RunStatsCard from "@/components/run/RunStatsCard";
+import LiveRunPanel from "@/components/run/LiveRunPanel";
+import RunStatusBanner from "@/components/run/RunStatusBanner";
 import RunControls from "@/components/run/RunControls";
 import RecoverRunDialog from "@/pages/app/run/RecoverRunDialog";
 import MusicSheet from "@/pages/app/run/MusicSheet";
@@ -49,6 +51,8 @@ const RunTracking = () => {
   secondsRef.current = seconds;
   const [isSimulating, setIsSimulating] = useState(false);
   const [isMusicOpen, setIsMusicOpen] = useState(false);
+  // Durante a corrida: números em tela cheia (true) ou mapa (false).
+  const [isExpanded, setIsExpanded] = useState(true);
   const [recoverableRun, setRecoverableRun] = useState<ActiveRunSnapshot | null>(null);
   const [confirmExit, setConfirmExit] = useState(false);
   const [plannedRun, setPlannedRun] = useState<{ uid: string; workout: Workout } | null>(null);
@@ -143,6 +147,12 @@ const RunTracking = () => {
 
   const pace = formatPace(seconds, distance);
   const calories = estimateCalories(distance);
+  const showLivePanel = isRunning && isExpanded;
+  // O ponto atual entra no fim porque o hook só grava a amostra depois do render.
+  const liveSamples = useMemo(
+    () => (showLivePanel ? [...snapshotPerformance().performanceSamples, { elapsedSeconds: seconds, distanceKm: distance }] : []),
+    [showLivePanel, snapshotPerformance, seconds, distance],
+  );
 
   const handleStart = () => {
     if (!user || shoes.loadingShoes || isSaving) return;
@@ -155,6 +165,7 @@ const RunTracking = () => {
     loadRoute(startPoint ? [startPoint] : [], 0, 0);
     setTrackingStatus(isSimulating ? "Preparando simulacao" : startPoint ? "GPS pronto" : "Buscando sinal GPS");
     setIsPaused(false);
+    setIsExpanded(true);
     setIsRunning(true);
   };
 
@@ -168,6 +179,7 @@ const RunTracking = () => {
     loadRoute(recoverableRun.path, recoverableRun.distance, recoverableRun.path.length);
     setIsSimulating(recoverableRun.isSimulating);
     setIsPaused(false);
+    setIsExpanded(true);
     setIsRunning(true);
     setRecoverableRun(null);
     toast.success("Corrida retomada. O cronometro continua a partir de onde parou.");
@@ -336,6 +348,11 @@ const RunTracking = () => {
 
       {features.heartRateSensor && <HeartRateControls running={isRunning} reference={recoverableRun?.performance?.heartRateMaxBpm ?? performance.snapshot().heartRateMaxBpm} onReading={performance.recordHeartRate} onBreak={performance.breakHeartRateSegment} />}
 
+      {isRunning && <RunStatusBanner isPaused={isPaused} isSimulating={isSimulating} hasPosition={Boolean(currentPos)} gpsAccuracy={gps.gpsAccuracy} />}
+
+      {showLivePanel ? (
+        <LiveRunPanel time={formatTime(seconds)} distance={distance} seconds={seconds} samples={liveSamples} onCollapse={() => setIsExpanded(false)} />
+      ) : (<>
       <ShoePicker
         shoes={shoes.shoes}
         selectedShoeId={selectedShoeId}
@@ -363,6 +380,12 @@ const RunTracking = () => {
       />
 
       <RunStatsCard distance={distance} time={formatTime(seconds)} pace={pace} speed={speed} isRunning={isRunning} />
+      {isRunning && (
+        <button type="button" onClick={() => setIsExpanded(true)} className="mx-4 mt-3 flex min-h-11 items-center justify-center gap-2 rounded-2xl border border-border bg-card text-sm font-bold">
+          <Maximize2 size={16} /> Números em tela cheia
+        </button>
+      )}
+      </>)}
 
       <RunControls
         isRunning={isRunning}
