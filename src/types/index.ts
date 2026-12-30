@@ -51,6 +51,7 @@ export interface ActivityData {
   likes?: string[];
   route?: RoutePoint[];
   xpGained?: number;
+  elevationGainM?: number | null;
   performanceSamples?: { elapsedSeconds: number; distanceKm: number; segmentId?: number }[];
   heartRateSamples?: { elapsedSeconds: number; bpm: number; segmentId?: number }[];
   heartRateMaxBpm?: number;

@@ -1,5 +1,6 @@
 import { motion } from "framer-motion";
 import { Loader2, Music, Pause, Play, Square } from "lucide-react";
+import { cn } from "@/lib/utils";
 
 type Props = {
   isRunning: boolean;
@@ -48,46 +49,36 @@ const RunControls = ({ isRunning, isPaused, isSaving, startDisabled, showMusic, 
           <Spacer />
         </>
       ) : (
-        <>
-          <motion.button
-            initial={{ scale: 0, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            transition={{ type: "spring", stiffness: 360, damping: 22 }}
-            whileTap={{ scale: 0.9 }}
-            onClick={onFinish}
-            disabled={isSaving}
-            className={`${SIDE_BUTTON} text-red-500 disabled:opacity-50`}
-            aria-label="Finalizar corrida"
-          >
-            {isSaving ? <Loader2 className="animate-spin" /> : <Square size={24} className="fill-current" />}
-          </motion.button>
-
-          <motion.button
-            initial={{ scale: 0.9, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            transition={{ type: "spring", stiffness: 360, damping: 22, delay: 0.06 }}
-            whileTap={{ scale: 0.9 }}
+        <div className="flex w-full max-w-md items-stretch gap-3">
+          <button
+            type="button"
             onClick={onTogglePause}
             disabled={isSaving}
-            className="w-20 h-20 rounded-full bg-zinc-100 flex items-center justify-center shadow-[0_16px_42px_rgba(255,255,255,0.16)] border-4 border-background group active:scale-95 transition-transform"
+            className="flex h-16 flex-1 items-center justify-center gap-2 rounded-full bg-purple-600 text-lg font-bold text-white transition-transform active:scale-[0.98] disabled:opacity-50"
             aria-label={isPaused ? "Retomar corrida" : "Pausar corrida"}
           >
-            {isPaused ? <Play size={34} className="text-black fill-current ml-2" /> : <Pause size={34} className="text-black fill-current" />}
-          </motion.button>
-
-          {showMusic ? (
-            <motion.button
-              initial={{ scale: 0, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              transition={{ type: "spring", stiffness: 360, damping: 22, delay: 0.12 }}
-              whileTap={{ scale: 0.9 }}
-              onClick={onOpenMusic}
-              className={`${SIDE_BUTTON} text-purple-500`}
-            >
+            {isPaused ? <Play size={22} className="fill-current" /> : <Pause size={22} className="fill-current" />}
+            {isPaused ? "Retomar" : "Pausar"}
+          </button>
+          <button
+            type="button"
+            onClick={onFinish}
+            disabled={isSaving}
+            className={cn(
+              "flex h-16 items-center justify-center gap-2 rounded-full text-lg font-bold transition-transform active:scale-[0.98] disabled:opacity-50",
+              isPaused ? "flex-1 bg-zinc-100 text-black" : "w-16 border border-border bg-card text-foreground",
+            )}
+            aria-label="Finalizar corrida"
+          >
+            {isSaving ? <Loader2 className="animate-spin" /> : <Square size={20} className="fill-current" />}
+            {isPaused && !isSaving && "Concluir"}
+          </button>
+          {showMusic && (
+            <button type="button" onClick={onOpenMusic} className={`${SIDE_BUTTON} text-purple-500`} aria-label="Abrir musica">
               <Music size={24} />
-            </motion.button>
-          ) : <Spacer />}
-        </>
+            </button>
+          )}
+        </div>
       )}
     </div>
   </footer>

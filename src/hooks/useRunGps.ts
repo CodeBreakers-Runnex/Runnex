@@ -6,6 +6,7 @@ import type {
   Location as BackgroundLocation,
 } from "@capacitor-community/background-geolocation";
 import { toast } from "sonner";
+import { addAltitude, breakElevation, newElevation, type ElevationState } from "@/lib/elevation";
 import { acceptGpsPoint, haversineKm } from "@/lib/route";
 import {
   SIMULATED_ROUTE,
@@ -32,6 +33,8 @@ export function useRunGps({ isRunning, isPaused, isSimulating }: Options) {
   const [gpsAccuracy, setGpsAccuracy] = useState<number | null>(null);
   const lastWeakGpsToastRef = useRef(0);
   const simulatedPointRef = useRef(0);
+  // Em ref: a elevação só é lida ao salvar, não precisa redesenhar a tela.
+  const elevationRef = useRef<ElevationState>(newElevation());
   const isNativeAndroid = Capacitor.getPlatform() === "android";
 
   // Processamento único de um ponto de GPS, usado tanto pelo watcher web
@@ -43,6 +46,8 @@ export function useRunGps({ isRunning, isPaused, isSimulating }: Options) {
     accuracy: number,
     speed: number | null,
     source: "web" | "background",
+    altitude: number | null,
+    altitudeAccuracy: number | null,
   ) => {
     setGpsAccuracy(accuracy);
 
@@ -63,6 +68,8 @@ export function useRunGps({ isRunning, isPaused, isSimulating }: Options) {
       setTrackingStatus("Trecho ignorado por velocidade alta");
       return;
     }
+
+    elevationRef.current = addAltitude(elevationRef.current, altitude, altitudeAccuracy);
 
     const newPoint: [number, number] = [latitude, longitude];
     setCurrentPos(newPoint);
@@ -128,8 +135,8 @@ export function useRunGps({ isRunning, isPaused, isSimulating }: Options) {
       setTrackingStatus("Buscando sinal GPS");
       watchId = navigator.geolocation.watchPosition(
         (position) => {
-          const { latitude, longitude, accuracy, speed } = position.coords;
-          applyGpsPoint(latitude, longitude, accuracy, speed, "web");
+          const { latitude, longitude, accuracy, speed, altitude, altitudeAccuracy } = position.coords;
+          applyGpsPoint(latitude, longitude, accuracy, speed, "web", altitude, altitudeAccuracy);
         },
         (error) => {
           console.error("GPS Error:", error);
@@ -177,7 +184,7 @@ export function useRunGps({ isRunning, isPaused, isSimulating }: Options) {
 
         if (!location) return;
 
-        applyGpsPoint(location.latitude, location.longitude, location.accuracy, location.speed, "background");
+        applyGpsPoint(location.latitude, location.longitude, location.accuracy, location.speed, "background", location.altitude, location.altitudeAccuracy);
       },
     ).then((id) => {
       if (cancelled) {
@@ -202,6 +209,10 @@ export function useRunGps({ isRunning, isPaused, isSimulating }: Options) {
       }
     };
   }, [applyGpsPoint, isNativeAndroid, isRunning, isPaused, isSimulating]);
+
+  useEffect(() => {
+    if (isPaused) elevationRef.current = breakElevation(elevationRef.current);
+  }, [isPaused]);
 
   // Simulação de movimento para testes
   useEffect(() => {
@@ -243,11 +254,12 @@ export function useRunGps({ isRunning, isPaused, isSimulating }: Options) {
   }, [isSimulating, isRunning, isPaused]);
 
   /** Zera a rota (nova corrida) ou carrega uma rota salva (corrida recuperada). */
-  const loadRoute = useCallback((route: [number, number][], km: number, simulatedIndex: number) => {
+  const loadRoute = useCallback((route: [number, number][], km: number, simulatedIndex: number, elevation?: ElevationState) => {
     setDistance(km);
     setPath(route);
     setCurrentPos(route[route.length - 1] ?? null);
     simulatedPointRef.current = simulatedIndex;
+    elevationRef.current = elevation ? breakElevation(elevation) : newElevation();
   }, []);
 
   const clearPosition = useCallback(() => {
@@ -262,6 +274,7 @@ export function useRunGps({ isRunning, isPaused, isSimulating }: Options) {
     trackingStatus,
     setTrackingStatus,
     gpsAccuracy,
+    elevationRef,
     loadRoute,
     clearPosition,
   };

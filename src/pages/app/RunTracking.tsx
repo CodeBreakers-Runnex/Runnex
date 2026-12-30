@@ -1,14 +1,15 @@
 import { useRunSamples } from "@/hooks/useRunSamples";
 import HeartRateControls from "@/components/performance/HeartRateControls";
 import { features } from "@/config/features";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Maximize2 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { saveActivity } from "@/services/database";
 import { toast } from "sonner";
 import { getBestUserPhotoURL } from "@/lib/user-photo";
+import { elevationGain } from "@/lib/elevation";
 import { decimateRoute } from "@/lib/route";
 import { formatPace } from "@/services/activitiesApi";
 import { clearPlannedRun, getPlannedRun, selectPlannedRun } from "@/lib/trainingRunSelection";
@@ -33,6 +34,8 @@ import {
 import ShoePicker from "@/pages/app/run/ShoePicker";
 import RunMap from "@/components/run/RunMap";
 import RunStatsCard from "@/components/run/RunStatsCard";
+import LiveRunPanel from "@/components/run/LiveRunPanel";
+import RunStatusBanner from "@/components/run/RunStatusBanner";
 import RunControls from "@/components/run/RunControls";
 import RecoverRunDialog from "@/pages/app/run/RecoverRunDialog";
 import MusicSheet from "@/pages/app/run/MusicSheet";
@@ -49,6 +52,8 @@ const RunTracking = () => {
   secondsRef.current = seconds;
   const [isSimulating, setIsSimulating] = useState(false);
   const [isMusicOpen, setIsMusicOpen] = useState(false);
+  // Durante a corrida: números em tela cheia (true) ou mapa (false).
+  const [isExpanded, setIsExpanded] = useState(true);
   const [recoverableRun, setRecoverableRun] = useState<ActiveRunSnapshot | null>(null);
   const [confirmExit, setConfirmExit] = useState(false);
   const [plannedRun, setPlannedRun] = useState<{ uid: string; workout: Workout } | null>(null);
@@ -63,7 +68,7 @@ const RunTracking = () => {
   const shoes = useRunShoes(user?.uid);
   const { selectedShoeId } = shoes;
   const gps = useRunGps({ isRunning, isPaused, isSimulating });
-  const { distance, path, currentPos, loadRoute, clearPosition, setTrackingStatus } = gps;
+  const { distance, path, currentPos, loadRoute, clearPosition, setTrackingStatus, elevationRef } = gps;
   const performance = useRunSamples(isRunning, isPaused, distance, seconds);
   const snapshotPerformance = performance.snapshot;
   useWakeLock(isRunning && !isPaused);
@@ -119,12 +124,12 @@ const RunTracking = () => {
   useEffect(() => {
     if (!isRunning || !user || runningOwner.current !== user.uid) return;
     try {
-      const snapshot: ActiveRunSnapshot = { userId: user.uid, plannedWorkoutId: runningWorkoutId.current, shoeId: selectedShoeId, distance, seconds, path, isSimulating, savedAt: Date.now(), performance: snapshotPerformance() };
+      const snapshot: ActiveRunSnapshot = { userId: user.uid, plannedWorkoutId: runningWorkoutId.current, shoeId: selectedShoeId, distance, seconds, path, isSimulating, savedAt: Date.now(), performance: snapshotPerformance(), elevation: elevationRef.current };
       localStorage.setItem(ACTIVE_RUN_STORAGE_KEY, JSON.stringify(snapshot));
     } catch (error) {
       console.warn("Nao foi possivel salvar o progresso da corrida:", error);
     }
-  }, [isRunning, distance, seconds, path, isSimulating, user, selectedShoeId, snapshotPerformance]);
+  }, [isRunning, distance, seconds, path, isSimulating, user, selectedShoeId, snapshotPerformance, elevationRef]);
 
   // Cronômetro pelo relógio, não pela contagem de tiques: com a tela
   // bloqueada o WebView pode atrasar ou pular tiques do setInterval enquanto
@@ -143,6 +148,12 @@ const RunTracking = () => {
 
   const pace = formatPace(seconds, distance);
   const calories = estimateCalories(distance);
+  const showLivePanel = isRunning && isExpanded;
+  // O ponto atual entra no fim porque o hook só grava a amostra depois do render.
+  const liveSamples = useMemo(
+    () => (showLivePanel ? [...snapshotPerformance().performanceSamples, { elapsedSeconds: seconds, distanceKm: distance }] : []),
+    [showLivePanel, snapshotPerformance, seconds, distance],
+  );
 
   const handleStart = () => {
     if (!user || shoes.loadingShoes || isSaving) return;
@@ -155,6 +166,7 @@ const RunTracking = () => {
     loadRoute(startPoint ? [startPoint] : [], 0, 0);
     setTrackingStatus(isSimulating ? "Preparando simulacao" : startPoint ? "GPS pronto" : "Buscando sinal GPS");
     setIsPaused(false);
+    setIsExpanded(true);
     setIsRunning(true);
   };
 
@@ -165,9 +177,10 @@ const RunTracking = () => {
     shoes.chooseShoe(recoverableRun.shoeId ?? null);
     performance.restore(recoverableRun.performance);
     setSeconds(recoverableRun.seconds);
-    loadRoute(recoverableRun.path, recoverableRun.distance, recoverableRun.path.length);
+    loadRoute(recoverableRun.path, recoverableRun.distance, recoverableRun.path.length, recoverableRun.elevation);
     setIsSimulating(recoverableRun.isSimulating);
     setIsPaused(false);
+    setIsExpanded(true);
     setIsRunning(true);
     setRecoverableRun(null);
     toast.success("Corrida retomada. O cronometro continua a partir de onde parou.");
@@ -231,6 +244,7 @@ const RunTracking = () => {
       shoeId: selectedShoeId,
       isSimulated: isSimulating,
       ...performance.snapshot(),
+      elevationGainM: elevationGain(elevationRef.current),
       clientId: finishClientId.current,
       finishedAt: new Date().toISOString(),
     };
@@ -336,6 +350,11 @@ const RunTracking = () => {
 
       {features.heartRateSensor && <HeartRateControls running={isRunning} reference={recoverableRun?.performance?.heartRateMaxBpm ?? performance.snapshot().heartRateMaxBpm} onReading={performance.recordHeartRate} onBreak={performance.breakHeartRateSegment} />}
 
+      {isRunning && <RunStatusBanner isPaused={isPaused} isSimulating={isSimulating} hasPosition={Boolean(currentPos)} gpsAccuracy={gps.gpsAccuracy} />}
+
+      {showLivePanel ? (
+        <LiveRunPanel time={formatTime(seconds)} distance={distance} seconds={seconds} samples={liveSamples} onCollapse={() => setIsExpanded(false)} />
+      ) : (<>
       <ShoePicker
         shoes={shoes.shoes}
         selectedShoeId={selectedShoeId}
@@ -363,6 +382,12 @@ const RunTracking = () => {
       />
 
       <RunStatsCard distance={distance} time={formatTime(seconds)} pace={pace} speed={speed} isRunning={isRunning} />
+      {isRunning && (
+        <button type="button" onClick={() => setIsExpanded(true)} className="mx-4 mt-3 flex min-h-11 items-center justify-center gap-2 rounded-2xl border border-border bg-card text-sm font-bold">
+          <Maximize2 size={16} /> Números em tela cheia
+        </button>
+      )}
+      </>)}
 
       <RunControls
         isRunning={isRunning}

@@ -37,6 +37,8 @@ class Activity(Base):
     # RunCoins que esta corrida creditou de fato (0 se a pessoa nao tinha pet).
     # NULL = corrida anterior a esta coluna: o estorno recalcula pela distancia.
     coins_credited: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Estimativa pela altitude do GPS, em metros. NULL = sem leitura confiavel.
+    elevation_gain_m: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # Gerado no celular; único por usuário (uq_activities_user_client_id).
     client_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
