@@ -109,6 +109,7 @@ def save_activity(
         heart_rate_max_bpm=payload.heart_rate_max_bpm,
         is_simulated=payload.is_simulated,
         client_id=payload.client_id,
+        elevation_gain_m=payload.elevation_gain_m,
         # Comeca em 0: se o passo de creditar falhar, nada foi creditado e o
         # estorno tambem nao tira nada.
         coins_credited=0,

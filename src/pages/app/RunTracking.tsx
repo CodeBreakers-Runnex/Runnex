@@ -9,6 +9,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { saveActivity } from "@/services/database";
 import { toast } from "sonner";
 import { getBestUserPhotoURL } from "@/lib/user-photo";
+import { elevationGain } from "@/lib/elevation";
 import { decimateRoute } from "@/lib/route";
 import { formatPace } from "@/services/activitiesApi";
 import { clearPlannedRun, getPlannedRun, selectPlannedRun } from "@/lib/trainingRunSelection";
@@ -67,7 +68,7 @@ const RunTracking = () => {
   const shoes = useRunShoes(user?.uid);
   const { selectedShoeId } = shoes;
   const gps = useRunGps({ isRunning, isPaused, isSimulating });
-  const { distance, path, currentPos, loadRoute, clearPosition, setTrackingStatus } = gps;
+  const { distance, path, currentPos, loadRoute, clearPosition, setTrackingStatus, elevationRef } = gps;
   const performance = useRunSamples(isRunning, isPaused, distance, seconds);
   const snapshotPerformance = performance.snapshot;
   useWakeLock(isRunning && !isPaused);
@@ -123,12 +124,12 @@ const RunTracking = () => {
   useEffect(() => {
     if (!isRunning || !user || runningOwner.current !== user.uid) return;
     try {
-      const snapshot: ActiveRunSnapshot = { userId: user.uid, plannedWorkoutId: runningWorkoutId.current, shoeId: selectedShoeId, distance, seconds, path, isSimulating, savedAt: Date.now(), performance: snapshotPerformance() };
+      const snapshot: ActiveRunSnapshot = { userId: user.uid, plannedWorkoutId: runningWorkoutId.current, shoeId: selectedShoeId, distance, seconds, path, isSimulating, savedAt: Date.now(), performance: snapshotPerformance(), elevation: elevationRef.current };
       localStorage.setItem(ACTIVE_RUN_STORAGE_KEY, JSON.stringify(snapshot));
     } catch (error) {
       console.warn("Nao foi possivel salvar o progresso da corrida:", error);
     }
-  }, [isRunning, distance, seconds, path, isSimulating, user, selectedShoeId, snapshotPerformance]);
+  }, [isRunning, distance, seconds, path, isSimulating, user, selectedShoeId, snapshotPerformance, elevationRef]);
 
   // Cronômetro pelo relógio, não pela contagem de tiques: com a tela
   // bloqueada o WebView pode atrasar ou pular tiques do setInterval enquanto
@@ -176,7 +177,7 @@ const RunTracking = () => {
     shoes.chooseShoe(recoverableRun.shoeId ?? null);
     performance.restore(recoverableRun.performance);
     setSeconds(recoverableRun.seconds);
-    loadRoute(recoverableRun.path, recoverableRun.distance, recoverableRun.path.length);
+    loadRoute(recoverableRun.path, recoverableRun.distance, recoverableRun.path.length, recoverableRun.elevation);
     setIsSimulating(recoverableRun.isSimulating);
     setIsPaused(false);
     setIsExpanded(true);
@@ -243,6 +244,7 @@ const RunTracking = () => {
       shoeId: selectedShoeId,
       isSimulated: isSimulating,
       ...performance.snapshot(),
+      elevationGainM: elevationGain(elevationRef.current),
       clientId: finishClientId.current,
       finishedAt: new Date().toISOString(),
     };

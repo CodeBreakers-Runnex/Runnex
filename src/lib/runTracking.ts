@@ -1,3 +1,4 @@
+import type { ElevationState } from "@/lib/elevation";
 import { FirebaseError } from "firebase/app";
 import type { CallbackError } from "@capacitor-community/background-geolocation";
 import type { RunPerformance } from "@/hooks/useRunSamples";
@@ -52,6 +53,7 @@ export type ActiveRunSnapshot = {
   isSimulating: boolean;
   savedAt: number;
   performance?: RunPerformance;
+  elevation?: ElevationState;
 };
 
 export function clearActiveRunSnapshot(uid?: string) {
