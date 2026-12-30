@@ -1,18 +1,27 @@
 import { motion } from "framer-motion";
+import { Maximize2 } from "lucide-react";
 import { GLASS_CARD_CLASS } from "@/components/GlassCard";
 import { cn } from "@/lib/utils";
 
-type Props = { distance: number; time: string; pace: string; speed: string; isRunning: boolean };
+type Props = { distance: number; time: string; pace: string; speed: string; isRunning: boolean; onExpand: () => void };
 
-const RunStatsCard = ({ distance, time, pace, speed, isRunning }: Props) => (
+const RunStatsCard = ({ distance, time, pace, speed, isRunning, onExpand }: Props) => (
   <section className="px-4 pt-3">
     <motion.div
       layout
       initial={{ opacity: 0, y: 18 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.5, delay: 0.14 }}
-      className={cn(GLASS_CARD_CLASS, "px-4 py-3")}
+      className={cn(GLASS_CARD_CLASS, "relative px-4 py-3")}
     >
+      <button
+        type="button"
+        onClick={onExpand}
+        aria-label="Expandir números"
+        className="absolute right-2 top-2 flex h-11 w-11 items-center justify-center rounded-xl text-muted-foreground transition-transform active:scale-95"
+      >
+        <Maximize2 size={20} />
+      </button>
       <div className="text-center mb-3">
         <motion.p
           key={isRunning ? "running" : "idle"}

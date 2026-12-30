@@ -4,7 +4,7 @@ import { features } from "@/config/features";
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { ArrowLeft, Maximize2 } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { saveActivity } from "@/services/database";
 import { toast } from "sonner";
@@ -53,8 +53,8 @@ const RunTracking = () => {
   secondsRef.current = seconds;
   const [isSimulating, setIsSimulating] = useState(false);
   const [isMusicOpen, setIsMusicOpen] = useState(false);
-  // Durante a corrida: números em tela cheia (true) ou mapa (false).
-  const [isExpanded, setIsExpanded] = useState(true);
+  // Números em tela cheia (true) ou mapa com o cartão de números (false).
+  const [isExpanded, setIsExpanded] = useState(false);
   const [recoverableRun, setRecoverableRun] = useState<ActiveRunSnapshot | null>(null);
   const [confirmExit, setConfirmExit] = useState(false);
   const [plannedRun, setPlannedRun] = useState<{ uid: string; workout: Workout } | null>(null);
@@ -149,11 +149,10 @@ const RunTracking = () => {
 
   const pace = formatPace(seconds, distance);
   const calories = estimateCalories(distance);
-  const showLivePanel = isRunning && isExpanded;
   // O ponto atual entra no fim porque o hook só grava a amostra depois do render.
   const liveSamples = useMemo(
-    () => (showLivePanel ? [...snapshotPerformance().performanceSamples, { elapsedSeconds: seconds, distanceKm: distance }] : []),
-    [showLivePanel, snapshotPerformance, seconds, distance],
+    () => (isExpanded ? [...snapshotPerformance().performanceSamples, { elapsedSeconds: seconds, distanceKm: distance }] : []),
+    [isExpanded, snapshotPerformance, seconds, distance],
   );
 
   const handleStart = () => {
@@ -167,7 +166,6 @@ const RunTracking = () => {
     loadRoute(startPoint ? [startPoint] : [], 0, 0);
     setTrackingStatus(isSimulating ? "Preparando simulacao" : startPoint ? "GPS pronto" : "Buscando sinal GPS");
     setIsPaused(false);
-    setIsExpanded(true);
     setIsRunning(true);
   };
 
@@ -181,7 +179,6 @@ const RunTracking = () => {
     loadRoute(recoverableRun.path, recoverableRun.distance, recoverableRun.path.length, recoverableRun.elevation);
     setIsSimulating(recoverableRun.isSimulating);
     setIsPaused(false);
-    setIsExpanded(true);
     setIsRunning(true);
     setRecoverableRun(null);
     toast.success("Corrida retomada. O cronometro continua a partir de onde parou.");
@@ -366,7 +363,7 @@ const RunTracking = () => {
 
       {isRunning && <RunStatusBanner isPaused={isPaused} isSimulating={isSimulating} hasPosition={Boolean(currentPos)} gpsAccuracy={gps.gpsAccuracy} />}
 
-      {showLivePanel ? (
+      {isExpanded ? (
         <LiveRunPanel time={formatTime(seconds)} distance={distance} seconds={seconds} samples={liveSamples} onCollapse={() => setIsExpanded(false)} />
       ) : (<>
       <ShoePicker
@@ -395,12 +392,7 @@ const RunTracking = () => {
         animationKey={`stats-${user?.uid}`}
       />
 
-      <RunStatsCard distance={distance} time={formatTime(seconds)} pace={pace} speed={speed} isRunning={isRunning} />
-      {isRunning && (
-        <button type="button" onClick={() => setIsExpanded(true)} className="mx-4 mt-3 flex min-h-11 items-center justify-center gap-2 rounded-2xl border border-border bg-card text-sm font-bold">
-          <Maximize2 size={16} /> Números em tela cheia
-        </button>
-      )}
+      <RunStatsCard distance={distance} time={formatTime(seconds)} pace={pace} speed={speed} isRunning={isRunning} onExpand={() => setIsExpanded(true)} />
       </>)}
 
       <RunControls

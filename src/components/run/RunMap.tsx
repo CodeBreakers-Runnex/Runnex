@@ -58,7 +58,7 @@ const RunMap = ({ path, currentPos, isRunning, isPaused, isSimulating, trackingS
       {!currentPos && !isSimulating && (
         <div className="absolute inset-0 flex items-center justify-center bg-card/60 backdrop-blur-md z-[1000] pointer-events-none">
           <div className="text-center">
-            <div className="w-20 h-20 rounded-full bg-purple-500/10 flex items-center justify-center border border-purple-500/20 mb-4 animate-float animate-soft-glow">
+            <div className="w-20 h-20 rounded-full bg-purple-500/10 flex items-center justify-center border border-purple-500/20 mx-auto mb-4 animate-float animate-soft-glow">
               <Navigation size={32} className="text-purple-500" />
             </div>
             <p className="text-muted-foreground text-[10px] font-black uppercase tracking-widest">

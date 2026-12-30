@@ -51,6 +51,10 @@ describe("cronômetro da corrida", () => {
   it("tempo pausado não conta", async () => {
     await startRun();
     await act(async () => { vi.advanceTimersByTime(3_000); });
+    // O cartão expande para os números grandes e volta, sem parar a corrida.
+    fireEvent.click(screen.getByRole("button", { name: "Expandir números" }));
+    expect(screen.getByRole("region", { name: "Corrida em andamento" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Mostrar mapa" }));
     fireEvent.click(screen.getByRole("button", { name: "Pausar corrida" }));
     vi.setSystemTime(Date.now() + 120_000);
     await act(async () => { vi.advanceTimersByTime(120_000); });
