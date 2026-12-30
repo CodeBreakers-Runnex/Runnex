@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { Loader2, LogOut, Pencil, Settings } from "lucide-react";
+import { LogOut, Pencil, Settings } from "lucide-react";
+import { ProfileSkeleton } from "@/components/skeletons";
 import { auth } from "@/config/firebase";
 import { useAuth } from "@/hooks/useAuth";
 import { useProfileData } from "@/hooks/useProfileData";
@@ -38,12 +39,7 @@ const Profile = () => {
   };
 
   if (loading) {
-    return (
-      <div className="app-shell flex flex-col items-center justify-center gap-4">
-        <Loader2 className="animate-spin text-purple-500" size={40} />
-        <p className="text-[10px] font-black text-muted-foreground tracking-[0.2em] uppercase">Carregando Perfil...</p>
-      </div>
-    );
+    return <ProfileSkeleton />;
   }
 
   if (loadError) {

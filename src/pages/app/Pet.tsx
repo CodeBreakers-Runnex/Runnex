@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { ArrowLeft, Loader2, ShoppingBag } from "lucide-react";
+import { ArrowLeft, ShoppingBag } from "lucide-react";
+import { PetSkeleton } from "@/components/skeletons";
 
 import { useAuth } from "@/hooks/useAuth";
 import { usePet } from "@/hooks/usePet";
@@ -29,12 +30,7 @@ export default function Pet() {
   const [storeSlot, setStoreSlot] = useState<PetAccessorySlot | "todos">("todos");
 
   if (pet.loading) {
-    return (
-      <div className="app-shell flex flex-col items-center justify-center gap-4">
-        <Loader2 className="animate-spin text-purple-500" size={40} />
-        <p className="text-[10px] font-black text-muted-foreground tracking-[0.2em] uppercase">Carregando pet...</p>
-      </div>
-    );
+    return <PetSkeleton />;
   }
 
   if (pet.loadError) {

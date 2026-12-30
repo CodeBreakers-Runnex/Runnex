@@ -1,4 +1,5 @@
 import { Loader2, Lock, MapPin, Plus, Users, Zap } from "lucide-react";
+import { GroupsTabSkeleton } from "@/components/skeletons";
 import type { FeedActivity, RunningGroup, UserProfile } from "@/types";
 import { formatCardDate } from "@/lib/feed-utils";
 import { GLASS_CARD_CLASS } from "@/components/GlassCard";
@@ -48,9 +49,7 @@ export default function GroupsTab(props: Props) {
       </div>
 
       {loading ? (
-        <div className="flex items-center justify-center py-24">
-          <Spinner size={32} />
-        </div>
+        <GroupsTabSkeleton />
       ) : (
         <>
           <div className="mb-5 flex gap-3 overflow-x-auto no-scrollbar">

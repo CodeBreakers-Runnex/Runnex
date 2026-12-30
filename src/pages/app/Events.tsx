@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
-import { Calendar, Loader2 } from "lucide-react";
+import { Calendar } from "lucide-react";
+import { EventsSkeleton } from "@/components/skeletons";
 import { useAuth } from "@/hooks/useAuth";
 import { useEvents } from "@/hooks/useEvents";
 import { filterEvents, pickFeaturedEvent } from "@/lib/eventFilters";
@@ -26,12 +27,7 @@ const Events = ({ embedded = false }: { embedded?: boolean }) => {
   const featuredEvent = useMemo(() => pickFeaturedEvent(events), [events]);
 
   if (loading) {
-    return (
-      <div className={`${embedded ? "min-h-[280px]" : "app-shell"} flex flex-col items-center justify-center gap-4`}>
-        <Loader2 className="animate-spin text-purple-500" size={40} />
-        <p className="text-[10px] font-black text-muted-foreground tracking-[0.2em] uppercase">Buscando Corridas...</p>
-      </div>
-    );
+    return <EventsSkeleton embedded={embedded} />;
   }
 
   return (
